@@ -6,7 +6,7 @@
  * - submitted leave requests that feed the dashboard's leave table
  */
 
-export type ILeaveStatus = 'submitted' | 'approved' | 'rejected';
+export type ILeaveStatus = 'submitted' | 'approved' | 'rejected' | 'cancelled';
 
 /** One balance row per leave type for a user. */
 export interface ILeaveBalance {

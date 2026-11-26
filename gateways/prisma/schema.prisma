@@ -142,6 +142,9 @@ model AdminControls {
   adminManagerOnly        Boolean  @default(false)
   adminAdditionalApproval Boolean  @default(false)
   adminApprover           String?
+  /* Timesheet day-hours admin controls */
+  maxHoursPerDay     Float  @default(8)
+  allowOverMaxHours  Boolean @default(false)
   signInStyle             String   @default("new")
   signUpStyle             String   @default("new")
   forgotPasswordStyle     String   @default("new")
@@ -877,11 +880,29 @@ model UserLeaveRequest {
   submittedBy String?
   approvedAt  DateTime?
   approvedBy  String?
+  cancelledAt DateTime?
+  cancelledBy String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@index([userId])
   @@map("UserLeaveRequest")
+}
+
+/* Per-user, per-weekday daily-hour overrides ("User specific daily hours").
+   Absent for a user → the AdminControls global default applies. */
+model UserDailyHours {
+  id        Int     @id @default(autoincrement())
+  userId    Int
+  /** "monday"…"sunday" */
+  dayKey    String
+  hours     Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, dayKey])
+  @@index([userId])
+  @@map("UserDailyHours")
 }
 
 model TimesheetLine {
@@ -904,8 +925,12 @@ model TimesheetLine {
   favourited  Boolean @default(false)
   liked       Boolean @default(false)
   attachments String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /* Per-day notes: JSON-string maps of dayKey ("monday"…"sunday") → note.
+     Mirrors the `attachments String?` JSON-string convention on this model. */
+  dayExternalNotes String?
+  dayInternalNotes  String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   @@index([timesheetId])
   @@map("TimesheetLine")
