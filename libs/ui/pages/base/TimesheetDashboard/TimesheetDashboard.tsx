@@ -7,6 +7,8 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import EditIcon from '@mui/icons-material/Edit';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import VisibilityIcon from '@mui/icons-material/Visibility';
 import { useNotification, useAppNavigation } from '@serviceops/hooks';
 import { useAppRole } from '@serviceops/theme';
 import { constants } from '@serviceops/utils';
@@ -16,26 +18,12 @@ import {
   actionItems,
   approvalItems,
   buildMonthDays,
+  DEFAULT_VIEW_DATE,
   events,
   holidays,
-  OCTOBER_2026,
-  OCTOBER_2026_STATUS,
+  MONTH_NAMES,
+  STATUS_BY_MONTH,
 } from './data/timesheetDashboard.data';
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -47,7 +35,15 @@ const STATUS_COLORS: Record<string, string> = {
   rejected: '#d32029',
   /* Personal Time off (PTO) — violet, kept clear of the status colours above */
   pto: '#7c3aed',
+  none: '#e2e8f0',
 };
+
+/** The month the card shows; the arrows step it. */
+interface ViewDate {
+  year: number;
+  monthIndex: number;
+  day: number;
+}
 
 const TimesheetDashboard = () => {
   const { classes, cx } = useStyles();
@@ -70,12 +66,26 @@ const TimesheetDashboard = () => {
     side: 'left',
   });
 
-  const days = useMemo(
-    () => buildMonthDays(OCTOBER_2026.year, OCTOBER_2026.monthIndex, OCTOBER_2026_STATUS),
-    [],
+  const [viewDate, setViewDate] = useState<ViewDate>(DEFAULT_VIEW_DATE);
+
+  const monthDays = useMemo(
+    () => buildMonthDays(viewDate.year, viewDate.monthIndex, STATUS_BY_MONTH),
+    [viewDate.year, viewDate.monthIndex],
   );
 
-  const todayCell: TimesheetDay | undefined = days.find((d) => d.inMonth && d.day === 20);
+  /* The eye button opens the full-year Calendar Details page — no in-card
+     view switching; this card stays on its month view. */
+  const openCalendarPage = () => navigateToPath(BasePath.TIMESHEET_CALENDAR);
+
+  /* Month navigation: the arrows step the focused month. */
+  const stepPeriod = (direction: -1 | 1) => {
+    const nextMonth = viewDate.monthIndex + direction;
+    setViewDate((prev) => ({
+      ...prev,
+      year: prev.year + (nextMonth > 11 ? 1 : nextMonth < 0 ? -1 : 0),
+      monthIndex: (nextMonth + 12) % 12,
+    }));
+  };
 
   /* `side` controls which way the menu pops out of its anchor: day cells
      (interior of the grid) open it to the LEFT — the default; the week edit
@@ -100,9 +110,13 @@ const TimesheetDashboard = () => {
     notify.success(`Entries for ${menu.day} copied from previous week`);
   };
 
+  /* ── Shared day look ── */
+  const isToday = (d: TimesheetDay) =>
+    d.inMonth && d.day === 20 && d.monthIndex === DEFAULT_VIEW_DATE.monthIndex;
+
+  /* ── Month view ── */
   const renderDayCell = (d: TimesheetDay, idx: number) => {
     const isOutside = !d.inMonth;
-    const isToday = d.inMonth && d.day === todayCell?.day && d.day === 20;
     const statusClass =
       d.status === 'missed'
         ? classes.dayBorderBottomMissed
@@ -113,11 +127,11 @@ const TimesheetDashboard = () => {
             : d.status === 'rejected'
               ? classes.dayBorderBottomRejected
               : '';
-    const bgClass = d.status === 'holiday' ? classes.holidayBg : isToday ? classes.todayBg : '';
+    const bgClass = d.status === 'holiday' ? classes.holidayBg : isToday(d) ? classes.todayBg : '';
 
     return (
       <MuiBox
-        key={idx}
+        key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
         className={cx(classes.dayCell, statusClass, bgClass)}
         onClick={isOutside ? undefined : (e) => openDayMenu(e, d)}
         sx={{ cursor: isOutside ? 'default' : 'pointer' }}
@@ -127,7 +141,7 @@ const TimesheetDashboard = () => {
           className={cx(
             classes.dayNumber,
             isOutside && classes.dayNumberOutside,
-            isToday && classes.dayNumberToday,
+            isToday(d) && classes.dayNumberToday,
           )}
         >
           {d.day}
@@ -149,8 +163,8 @@ const TimesheetDashboard = () => {
   /* ── Calendar week: the 7 day cells plus a narrow marker strip on the
      far right. The strip pins the week's edit mark (a boxed note/pencil,
      like the reference) to its BOTTOM-RIGHT corner — the last position of
-     the cell. Weeks that fall fully in the next month (Oct 1–7 below the
-     29th) render the mark faded / empty, as in the reference. */
+     the cell. Weeks that fall fully in the next month render the mark
+     faded / empty, as in the reference. */
   const renderWeekRow = (week: TimesheetDay[]) => {
     const inMonthDays = week.filter((d) => d.inMonth);
     /* Weeks with no entries (including the trailing week that spills fully
@@ -160,7 +174,10 @@ const TimesheetDashboard = () => {
     /* The mark sits on the far-right edge of the calendar, so it opens the
        menu to its RIGHT (into the open space) — day cells open to the left. */
     return (
-      <MuiBox key={week[0]?.day} className={classes.calendarWeek}>
+      <MuiBox
+        key={`w-${week[0]?.year}-${week[0]?.monthIndex}-${week[0]?.day}`}
+        className={classes.calendarWeek}
+      >
         {week.map((d, i) => renderDayCell(d, i))}
         <MuiBox
           className={cx(classes.weekMarkColumn, !hasEntries && classes.weekMarkFaded)}
@@ -183,6 +200,27 @@ const TimesheetDashboard = () => {
     );
   };
 
+  const renderMonthView = () => (
+    <MuiBox className={classes.calendarGrid}>
+      <MuiBox className={classes.gridRow}>
+        {WEEKDAYS.map((wd) => (
+          <MuiBox key={wd} className={classes.weekdayCell}>
+            {wd}
+          </MuiBox>
+        ))}
+        {/* the marker strip has no header of its own */}
+        <MuiBox className={classes.weekMarkSpacer} />
+      </MuiBox>
+      {Array.from({ length: monthDays.length / 7 }, (_, w) =>
+        renderWeekRow(monthDays.slice(w * 7, w * 7 + 7)),
+      )}
+    </MuiBox>
+  );
+
+  /* The card is always the month grid; the eye button opens the full-year
+     Calendar Details page. */
+  const periodLabel = `${MONTH_NAMES[viewDate.monthIndex]} ${viewDate.year}`;
+
   return (
     <Box className={classes.container}>
       {/* ── Page header (matches existing base-page header style) ── */}
@@ -196,38 +234,51 @@ const TimesheetDashboard = () => {
         {/* ═══ Row 1: Calendar | My Action | My Approvals (equal height) ═══ */}
         {/* ── Calendar card ── */}
         <MuiBox className={classes.card}>
-          <Stack
-            className={classes.calendarHeader}
-            direction='row'
-            spacing={1.5}
-            alignItems='center'
-            justifyContent='center'
-          >
-            <IconButton className={classes.navButton} onClick={() => notify.info('Previous month')}>
-              <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-            <Typography className={classes.monthLabel}>
-              {MONTH_NAMES[OCTOBER_2026.monthIndex]} {OCTOBER_2026.year}
-            </Typography>
-            <IconButton className={classes.navButton} onClick={() => notify.info('Next month')}>
-              <NavigateNextIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Stack>
-
-          <MuiBox className={classes.calendarGrid}>
-            <MuiBox className={classes.gridRow}>
-              {WEEKDAYS.map((wd) => (
-                <MuiBox key={wd} className={classes.weekdayCell}>
-                  {wd}
-                </MuiBox>
-              ))}
-              {/* the marker strip has no header of its own */}
-              <MuiBox className={classes.weekMarkSpacer} />
+          <MuiBox className={classes.calendarHeaderBar}>
+            {/* left: a small calendar glyph beside the view's name */}
+            <MuiBox className={classes.headerStart}>
+              <MuiBox className={classes.viewBadge}>
+                <CalendarMonthOutlinedIcon className={classes.viewBadgeIcon} />
+                <span>Month</span>
+              </MuiBox>
             </MuiBox>
-            {Array.from({ length: days.length / 7 }, (_, w) =>
-              renderWeekRow(days.slice(w * 7, w * 7 + 7)),
-            )}
+
+            {/* centre: prev / month title / next */}
+            <MuiBox className={classes.headerCenter}>
+              <Stack
+                className={classes.calendarHeader}
+                direction='row'
+                spacing={1.5}
+                alignItems='center'
+              >
+                <IconButton className={classes.navButton} onClick={() => stepPeriod(-1)}>
+                  <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+                <Typography className={classes.monthLabel}>{periodLabel}</Typography>
+                <IconButton className={classes.navButton} onClick={() => stepPeriod(1)}>
+                  <NavigateNextIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Stack>
+            </MuiBox>
+
+            {/* right: the "Calendar view page" caption and the eye icon that
+                opens the full-year Calendar Details page */}
+            <MuiBox className={classes.headerEnd}>
+              <MuiBox className={classes.viewSwitcherLabel}>Calendar view page</MuiBox>
+              <Tooltip title='Open the full-year calendar page' arrow>
+                <IconButton
+                  size='small'
+                  aria-label='Open the full-year calendar page'
+                  className={classes.viewSwitcherButton}
+                  onClick={openCalendarPage}
+                >
+                  <VisibilityIcon sx={{ fontSize: 17 }} />
+                </IconButton>
+              </Tooltip>
+            </MuiBox>
           </MuiBox>
+
+          {renderMonthView()}
 
           <MuiBox className={classes.legend}>
             {Object.entries({

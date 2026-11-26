@@ -2,6 +2,8 @@ export type DayStatus = 'draft' | 'approved' | 'missed' | 'holiday' | 'rejected'
 
 export interface TimesheetDay {
   day: number;
+  /** calendar year the day belongs to — needed once the grid spans months */
+  year: number;
   inMonth: boolean;
   status: DayStatus;
   times?: string[];

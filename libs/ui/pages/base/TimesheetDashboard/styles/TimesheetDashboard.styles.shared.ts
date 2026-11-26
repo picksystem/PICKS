@@ -66,13 +66,99 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: theme.spacing(1.5),
+  },
+
+  /* Three-column header bar: the active-view badge on the LEFT, the month
+     navigation dead CENTRE, and the eye button on the RIGHT. The two 1fr
+     side columns are equal, so the centre column stays truly centred no
+     matter how wide the badge or button gets. */
+  calendarHeaderBar: {
+    display: 'grid' as const,
+    gridTemplateColumns: '1fr auto 1fr',
+    alignItems: 'center' as const,
     marginBottom: theme.spacing(1.5),
+    minHeight: 30,
+  },
+
+  /* left cell — the active-view badge, aligned to the card's left edge */
+  headerStart: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-start' as const,
+    minWidth: 0,
+  },
+
+  /* centre cell — the prev / month / next navigation */
+  headerCenter: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+
+  /* right cell — the caption plus the eye button, aligned to the card's
+     right edge */
+  headerEnd: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-end' as const,
+    gap: theme.spacing(0.5),
+    minWidth: 0,
+  },
+
+  /* the eye is a bare glyph in the reference — no circle, no border. It only
+     picks up a soft tinted disc on hover/open so it still reads as a button. */
+  viewSwitcherButton: {
+    width: 30,
+    height: 30,
+    padding: 0,
+    color: NAVY,
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: '50%' as const,
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    transition: 'background-color 120ms ease',
+    '&:hover': { backgroundColor: 'rgba(37,99,235,0.08)' },
+  },
+
+  /* The active view, named at the header's top-left (e.g. "MONTH"). Plain
+     uppercase label rather than a pill — it reads as a quiet caption next to
+     the centred month title, exactly as in the reference. */
+  viewBadge: {
+    display: 'inline-flex' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing(0.75),
+    fontSize: '0.68rem',
+    fontWeight: 700,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase' as const,
+    color: '#2563eb',
+    whiteSpace: 'nowrap' as const,
+  },
+
+  /* the small solid calendar glyph sitting beside the view name */
+  viewBadgeIcon: {
+    fontSize: 15,
+    color: NAVY,
+    flexShrink: 0,
+  },
+
+  /* "Calendar view page" caption, immediately left of the eye button */
+  viewSwitcherLabel: {
+    fontSize: '0.8rem',
+    fontWeight: 500,
+    color: '#1e293b',
+    whiteSpace: 'nowrap' as const,
+    marginRight: theme.spacing(0.5),
+    [theme.breakpoints.down('md')]: { display: 'none' },
   },
 
   monthLabel: {
     fontWeight: 700,
     fontSize: '1rem',
     color: '#1e293b',
+    whiteSpace: 'nowrap' as const,
   },
 
   navButton: {

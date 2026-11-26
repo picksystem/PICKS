@@ -17,6 +17,8 @@ const BasePath = {
   TIMESHEET_DASHBOARD: `${BASE}/timesheet`,
   TIMESHEET_SUBMIT: `${BASE}/timesheet/submit`,
   TIMESHEET_APPROVALS: `${BASE}/timesheet/approvals`,
+  /* the full-year calendar the dashboard's "Calendar view page" eye opens */
+  TIMESHEET_CALENDAR: `${BASE}/timesheet/calendar`,
   LEAVE: `${BASE}/leave`,
   CAB_REQUEST: `${BASE}/cab-request`,
   KNOWLEDGE_BASE: `${BASE}/knowledge-base`,

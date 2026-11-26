@@ -21,6 +21,7 @@ const {
   BaseTicketBundlePage,
   BaseTimesheetPage,
   BaseTimesheetDashboardPage,
+  BaseTimesheetCalendarPage,
   BaseTimesheetApprovalsPage,
   BaseLeaveDashboardPage,
   BaseCabRequestPage,
@@ -199,6 +200,10 @@ const AppRoutes = () => {
                     <Route path={BasePath.REPORTS} element={<BaseReportsPage />} />
                     <Route path={BasePath.TICKET_TEMPLATES} element={<BaseTicketBundlePage />} />
                     <Route path={BasePath.TIMESHEET} element={<BaseTimesheetDashboardPage />} />
+                    <Route
+                      path={BasePath.TIMESHEET_CALENDAR}
+                      element={<BaseTimesheetCalendarPage />}
+                    />
                     <Route path={BasePath.TIMESHEET_SUBMIT} element={<BaseTimesheetPage />} />
                     <Route
                       path={BasePath.TIMESHEET_APPROVALS}
