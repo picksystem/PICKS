@@ -1,4 +1,8 @@
-export type DayStatus = 'draft' | 'approved' | 'missed' | 'holiday' | 'rejected' | 'none';
+/* The status vocabulary lives on the dashboard so both surfaces read the
+   same enum. */
+import type { DayStatus } from '../../TimesheetDashboard/types/timesheetDashboard.types';
+
+export type { DayStatus };
 
 /** The renderings the Calendar Details page can switch between. */
 export type CalendarDetailViewMode = 'week' | 'month' | 'year';

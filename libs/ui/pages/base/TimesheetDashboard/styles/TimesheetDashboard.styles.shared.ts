@@ -281,24 +281,23 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: '#475569',
   },
 
-  dayBorderBottomMissed: {
-    borderBottom: `3px solid ${theme.palette.warning.main}`,
+  /* the coloured line under a timesheet day — 4px so the status reads at a
+     glance. Colours mirror STATUS_COLORS in the component (line-level
+     statuses only: PTO / public holiday tint the full cell instead). */
+  dayBorderBottomDraft: {
+    borderBottom: '4px solid #2563eb',
   },
 
-  dayBorderBottomDraft: {
-    borderBottom: `3px solid ${theme.palette.primary.main}`,
+  dayBorderBottomPending: {
+    borderBottom: '4px solid #d97706',
   },
 
   dayBorderBottomApproved: {
-    borderBottom: `3px solid ${theme.palette.success.main}`,
+    borderBottom: '4px solid #008a00',
   },
 
-  dayBorderBottomRejected: {
-    borderBottom: `3px solid ${theme.palette.error.main}`,
-  },
-
-  holidayBg: {
-    backgroundColor: '#fafafa',
+  dayBorderBottomMissed: {
+    borderBottom: '4px solid #d32029',
   },
 
   todayBg: {
@@ -321,11 +320,23 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: '#475569',
   },
 
+  /* 4px, matching the day-cell status line below it */
   legendLine: {
     width: 18,
-    height: 3,
+    height: 4,
     borderRadius: 2,
     display: 'inline-block' as const,
+  },
+
+  /* square swatch for the full-day tints (PTO / public holiday) so the shape
+     says "whole cell painted", unlike the thin line swatches */
+  legendSwatch: {
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    opacity: 0.65,
+    display: 'inline-block' as const,
+    flexShrink: 0,
   },
 
   /* ── List cards (My Action / My Approvals / Upcoming / Holidays) ── */

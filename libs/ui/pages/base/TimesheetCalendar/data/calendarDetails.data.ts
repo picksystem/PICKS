@@ -31,21 +31,35 @@ export const MONTH_NAMES = [
   'December',
 ];
 
-/** Tint + readable foreground per status, matching the dashboard palette. */
+/**
+ * Colour rule (shared with the dashboard card):
+ * - timesheet days (draft / pending / approved / missed) use the line-level
+ *   colour — draft light blue, pending orange, approved green, missed red
+ * - PTO and public holidays paint the FULL day (green and purple)
+ * - a rejected leave application reverts to the colourless "no entry" state
+ */
 export const STATUS_COLORS: Record<DayStatus, string> = {
   draft: '#2563eb',
+  pending: '#d97706',
   approved: '#008a00',
-  missed: '#d97706',
-  holiday: '#6b7280',
-  rejected: '#d32029',
+  missed: '#d32029',
+  pto: '#008a00',
+  holiday: '#7c3aed',
+  /* neutral on purpose: a rejected leave day looks like "no entry" */
+  rejected: '#e2e8f0',
   none: '#e2e8f0',
 };
 
+/** Statuses that tint the whole day instead of drawing the status line. */
+export const FULL_DAY_STATUSES: Record<string, boolean> = { pto: true, holiday: true };
+
 export const STATUS_LABELS: Record<DayStatus, string> = {
   draft: 'Draft',
+  pending: 'Pending for Approval',
   approved: 'Approved',
   missed: 'Missed Entry',
-  holiday: 'Holiday',
+  pto: 'PTO',
+  holiday: 'Public Holiday',
   rejected: 'Rejected',
   none: 'No Entry',
 };
@@ -84,7 +98,9 @@ export const buildCalendarMonth = (
 
   for (let d = 1; d <= daysInMonth; d++) {
     const status = statusFor(statusByMonth, year, monthIndex, d);
-    if (status !== 'none') {
+    /* 'none' and 'rejected' both render colourless — neither is a recorded
+       entry, so neither counts. */
+    if (status !== 'none' && status !== 'rejected') {
       entryCount += 1;
       statusCounts[status] = (statusCounts[status] ?? 0) + 1;
     }
@@ -199,11 +215,14 @@ export const matchesSearch = (d: TimesheetDay, query: string): boolean => {
   return q.split(/\s+/).every((word) => facets.some((f) => f.includes(word)));
 };
 
-/** The six rows of the legend shown under the calendar. */
-export const CALENDAR_LEGEND: { label: string; status: DayStatus }[] = [
-  { label: 'Draft', status: 'draft' },
-  { label: 'Approved', status: 'approved' },
-  { label: 'Missed Entry', status: 'missed' },
-  { label: 'Holiday', status: 'holiday' },
-  { label: 'Rejected', status: 'rejected' },
+/** Legend rows. Line swatches mark the timesheet colours; square swatches
+ * mark the full-day tints. Rejected is deliberately absent — it renders
+ * colourless, so a legend swatch would be a lie. */
+export const CALENDAR_LEGEND: { label: string; status: DayStatus; shape: 'line' | 'square' }[] = [
+  { label: 'Draft', status: 'draft', shape: 'line' },
+  { label: 'Pending for Approval', status: 'pending', shape: 'line' },
+  { label: 'Approved', status: 'approved', shape: 'line' },
+  { label: 'Missed Entry', status: 'missed', shape: 'line' },
+  { label: 'PTO', status: 'pto', shape: 'square' },
+  { label: 'Public Holiday', status: 'holiday', shape: 'square' },
 ];

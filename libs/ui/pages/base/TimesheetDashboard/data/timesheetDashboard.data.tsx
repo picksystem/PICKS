@@ -51,7 +51,7 @@ export const OCTOBER_2026_STATUS: Record<number, DayStatus> = {
   10: 'rejected',
   11: 'draft',
   12: 'approved',
-  13: 'draft',
+  13: 'pending',
   14: 'approved',
   15: 'draft',
   16: 'approved',
@@ -59,17 +59,17 @@ export const OCTOBER_2026_STATUS: Record<number, DayStatus> = {
   18: 'missed',
   19: 'draft',
   20: 'draft',
-  21: 'holiday',
-  22: 'holiday',
-  23: 'holiday',
-  24: 'holiday',
-  25: 'holiday',
+  21: 'holiday', // public holiday (Ayutha Pooja) — purple full-day
+  22: 'pto',
+  23: 'pto',
+  24: 'pto',
+  25: 'pto',
   26: 'approved',
   27: 'approved',
-  28: 'approved',
-  29: 'holiday',
-  30: 'holiday',
-  31: 'holiday',
+  28: 'holiday', // public holiday (Ayutha Pooja) — purple full-day
+  29: 'pto',
+  30: 'pto',
+  31: 'pto',
 };
 
 /* Statuses the app actually holds. Months without an entry here render as
@@ -94,9 +94,14 @@ export const statusFor = (
   day: number,
 ): DayStatus => statusByMonth[monthKey(year, monthIndex)]?.[day] ?? 'none';
 
-/** A day carries tracked time once it has any status other than 'none'. */
+/** Tracked time is only shown on timesheet days. Holidays and PTO are
+ *   full-day (no hours), and a rejected leave application drops back to
+ *   the empty state — the user must re-fill and re-submit before hours
+ *   show again. */
 export const timesFor = (status: DayStatus): string[] | undefined =>
-  status === 'none' || status === 'holiday' ? undefined : ['08:00'];
+  status === 'draft' || status === 'pending' || status === 'approved' || status === 'missed'
+    ? ['08:00']
+    : undefined;
 
 /** Build a month grid (Sunday-first). `monthIndex` is 0-based. */
 export const buildMonthDays = (

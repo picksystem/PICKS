@@ -140,11 +140,20 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: '#475569',
   },
 
-  /* the square swatch in the calendar legend — matches the day tints */
+  /* the square swatch in the calendar legend — matches the full-day tints */
   legendSwatch: {
     width: 14,
     height: 14,
     borderRadius: 3,
+    display: 'inline-block' as const,
+  },
+
+  /* the thin line swatch in the calendar legend — matches the timesheet
+     status line under a day */
+  legendLine: {
+    width: 18,
+    height: 4,
+    borderRadius: 2,
     display: 'inline-block' as const,
   },
 
@@ -162,17 +171,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   summaryValue: {
     fontWeight: 700,
     color: '#1e293b',
-  },
-
-  /* shown when the search has no hits in the current view */
-  noResults: {
-    padding: theme.spacing(3),
-    textAlign: 'center' as const,
-    color: '#94a3b8',
-    fontSize: '0.85rem',
-    border: '1px dashed #cbd5e1',
-    borderRadius: 8,
-    backgroundColor: '#f8fafc',
   },
 
   /* cells that don't match the active search get dimmed so the matches pop */
@@ -351,9 +349,10 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     fontStyle: 'italic' as const,
   },
 
-  /* the coloured status rule under a week card, mirroring the month cells */
+  /* the coloured status rule under a week card — 4px, matching the
+     dashboard card's line thickness */
   weekStatusRule: {
-    height: 3,
+    height: 4,
     borderRadius: 2,
   },
 
@@ -395,12 +394,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     '&:hover': { backgroundColor: 'rgba(37,99,235,0.04)' },
   },
 
-  monthWideCellOutside: {
-    backgroundColor: '#fafafa',
-    cursor: 'default' as const,
-    '&:hover': { backgroundColor: '#fafafa' },
-  },
-
   monthWideCellPad: {
     cursor: 'default' as const,
     '&:hover': { backgroundColor: 'transparent' },
@@ -410,10 +403,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     fontSize: '0.85rem',
     fontWeight: 700,
     color: '#1e293b',
-  },
-
-  monthWideDayNumberOutside: {
-    color: '#cbd5e1',
   },
 
   monthWideDayNumberToday: {
@@ -427,9 +416,5 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   monthWideTime: {
     fontSize: '0.62rem',
     color: '#475569',
-  },
-
-  monthWideHoliday: {
-    backgroundColor: '#fafafa',
   },
 });

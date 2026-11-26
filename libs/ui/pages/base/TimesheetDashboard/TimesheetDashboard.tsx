@@ -27,16 +27,28 @@ import {
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+/* Colour rule for the calendar:
+ * - timesheet days (draft / pending / approved / missed) draw a line-level
+ *   colour under the day
+ * - PTO and public holidays paint the FULL day
+ * - a rejected leave application reverts to the colourless "no entry" state
+ */
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#2563eb',
-  approved: '#008a00',
-  missed: '#d97706',
-  holiday: '#6b7280',
-  rejected: '#d32029',
-  /* Personal Time off (PTO) — violet, kept clear of the status colours above */
-  pto: '#7c3aed',
+  draft: '#2563eb', // light blue line
+  pending: '#d97706', // pending for approval — orange line
+  approved: '#008a00', // green line
+  missed: '#d32029', // missed entry — red line
+  /* full-day fills that read as "not a working day":
+       PTO — green; public holiday — purple */
+  pto: '#008a00',
+  holiday: '#7c3aed',
+  /* no colour on purpose: a rejected leave day is back to "no entry" */
+  rejected: '#e2e8f0',
   none: '#e2e8f0',
 };
+
+/** Statuses that paint the whole day instead of the underline. */
+const FULL_DAY_STATUSES: Record<string, boolean> = { pto: true, holiday: true };
 
 /** The month the card shows; the arrows step it. */
 interface ViewDate {
@@ -117,24 +129,33 @@ const TimesheetDashboard = () => {
   /* ── Month view ── */
   const renderDayCell = (d: TimesheetDay, idx: number) => {
     const isOutside = !d.inMonth;
+    /* Timesheet days get the coloured underline; PTO and public holidays get
+       the full-day tint instead. Rejected (and out-of-month) days carry no
+       colour — a rejected leave is back to "no entry". */
     const statusClass =
       d.status === 'missed'
         ? classes.dayBorderBottomMissed
         : d.status === 'draft'
           ? classes.dayBorderBottomDraft
-          : d.status === 'approved'
-            ? classes.dayBorderBottomApproved
-            : d.status === 'rejected'
-              ? classes.dayBorderBottomRejected
+          : d.status === 'pending'
+            ? classes.dayBorderBottomPending
+            : d.status === 'approved'
+              ? classes.dayBorderBottomApproved
               : '';
-    const bgClass = d.status === 'holiday' ? classes.holidayBg : isToday(d) ? classes.todayBg : '';
+    /* PTO (green) and public holidays (purple) tint the whole cell; the
+       today highlight and everything else keep the plain cell look. */
+    const fullDay = FULL_DAY_STATUSES[d.status];
+    const bgClass = isToday(d) ? classes.todayBg : '';
 
     return (
       <MuiBox
         key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
         className={cx(classes.dayCell, statusClass, bgClass)}
         onClick={isOutside ? undefined : (e) => openDayMenu(e, d)}
-        sx={{ cursor: isOutside ? 'default' : 'pointer' }}
+        sx={{
+          cursor: isOutside ? 'default' : 'pointer',
+          ...(fullDay ? { backgroundColor: `${STATUS_COLORS[d.status]}1f` } : null),
+        }}
       >
         <Typography
           variant='body2'
@@ -281,16 +302,26 @@ const TimesheetDashboard = () => {
           {renderMonthView()}
 
           <MuiBox className={classes.legend}>
-            {Object.entries({
-              Draft: STATUS_COLORS.draft,
-              Approved: STATUS_COLORS.approved,
-              'Missed Entry': STATUS_COLORS.missed,
-              Holiday: STATUS_COLORS.holiday,
-              Rejected: STATUS_COLORS.rejected,
-              'Personal Time off (PTO)': STATUS_COLORS.pto,
-            }).map(([label, color]) => (
+            {/* timesheet days — the line-level colours */}
+            {[
+              { label: 'Draft', color: STATUS_COLORS.draft },
+              { label: 'Pending for Approval', color: STATUS_COLORS.pending },
+              { label: 'Approved', color: STATUS_COLORS.approved },
+              { label: 'Missed Entry', color: STATUS_COLORS.missed },
+            ].map(({ label, color }) => (
               <MuiBox key={label} className={classes.legendItem}>
                 <span className={classes.legendLine} style={{ backgroundColor: color }} />
+                {label}
+              </MuiBox>
+            ))}
+            {/* full-day tints — square swatches so the shape tells you
+               these paint the whole cell, not the underline */}
+            {[
+              { label: 'PTO', color: STATUS_COLORS.pto },
+              { label: 'Public Holiday', color: STATUS_COLORS.holiday },
+            ].map(({ label, color }) => (
+              <MuiBox key={label} className={classes.legendItem}>
+                <span className={classes.legendSwatch} style={{ backgroundColor: color }} />
                 {label}
               </MuiBox>
             ))}

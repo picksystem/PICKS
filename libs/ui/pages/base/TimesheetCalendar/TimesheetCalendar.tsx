@@ -24,6 +24,7 @@ import {
   buildCalendarYear,
   CALENDAR_LEGEND,
   CALENDAR_VIEW_OPTIONS,
+  FULL_DAY_STATUSES,
   MONTH_NAMES,
   STATUS_COLORS,
   STATUS_LABELS,
@@ -84,14 +85,26 @@ const TimesheetCalendar = () => {
     y === TODAY.year && m === TODAY.monthIndex && d === TODAY.day;
 
   /* A day with an entry opens that day's timesheet; an empty day just reports
-     its state, since there is nothing to open. */
+     its state, since there is nothing to open. Rejected leave counts as
+     empty — the entry has to be re-filled before it exists again. */
   const openDay = (d: TimesheetDay) => {
-    if (d.status === 'none') {
-      notify.info(`${MONTH_NAMES[d.monthIndex]} ${d.day} — no entry recorded`);
+    if (d.status === 'none' || d.status === 'rejected') {
+      notify.info(
+        d.status === 'rejected'
+          ? `${MONTH_NAMES[d.monthIndex]} ${d.day} — leave rejected, refill the entry and resubmit`
+          : `${MONTH_NAMES[d.monthIndex]} ${d.day} — no entry recorded`,
+      );
       return;
     }
     navigateToPath(BasePath.TIMESHEET_SUBMIT);
   };
+
+  /* The colour rule shared with the dashboard card: timesheet days draw the
+     line, PTO / public holidays fill the day, rejected days are colourless. */
+  const statusLine = (s: DayStatus): string | null =>
+    FULL_DAY_STATUSES[s] || s === 'rejected' || s === 'none' ? null : STATUS_COLORS[s];
+  const statusFill = (s: DayStatus): string | null =>
+    FULL_DAY_STATUSES[s] ? `${STATUS_COLORS[s]}1f` : null;
 
   /* ── Period stepping follows the active view ── */
   const stepPeriod = (direction: -1 | 1) => {
@@ -152,9 +165,11 @@ const TimesheetCalendar = () => {
                   />
                 );
               }
-              const color = STATUS_COLORS[cell.status];
               const today = isToday(cell.year, cell.monthIndex, cell.day);
               const dimmed = hasSearch && !cellMatches(cell);
+              const line = statusLine(cell.status);
+              const fill = statusFill(cell.status);
+              const isEntry = cell.status !== 'none' && cell.status !== 'rejected';
               return (
                 <MuiBox
                   key={`${cell.year}-${cell.monthIndex}-${cell.day}`}
@@ -168,10 +183,16 @@ const TimesheetCalendar = () => {
                   }`}
                   onClick={() => openDay(cell)}
                   sx={{
-                    /* 'none' stays untinted so empty days read as blank */
-                    backgroundColor: cell.status === 'none' ? '#f8fafc' : `${color}26`,
-                    color: cell.status === 'none' ? '#94a3b8' : color,
-                    fontWeight: cell.status === 'none' ? 400 : 700,
+                    /* timesheet days: plain cell + the thick status line;
+                       PTO / holiday: the full-day tint; nothing else: blank */
+                    ...(fill
+                      ? { backgroundColor: fill }
+                      : {
+                          backgroundColor: '#f8fafc',
+                          ...(line ? { borderBottom: `4px solid ${line}` } : null),
+                        }),
+                    color: isEntry ? '#1e293b' : '#94a3b8',
+                    fontWeight: isEntry ? 700 : 400,
                   }}
                 >
                   {cell.day}
@@ -208,18 +229,16 @@ const TimesheetCalendar = () => {
               />
             );
           }
-          const color = STATUS_COLORS[cell.status];
+          const line = statusLine(cell.status);
+          const fill = statusFill(cell.status);
           const today = isToday(cell.year, cell.monthIndex, cell.day);
           const dimmed = hasSearch && !cellMatches(cell);
           return (
             <MuiBox
               key={`${cell.year}-${cell.monthIndex}-${cell.day}`}
-              className={cx(
-                classes.monthWideCell,
-                cell.status === 'holiday' && classes.monthWideHoliday,
-                dimmed && classes.matchDim,
-              )}
+              className={cx(classes.monthWideCell, dimmed && classes.matchDim)}
               onClick={() => openDay(cell)}
+              sx={fill ? { backgroundColor: fill } : null}
             >
               <Typography
                 className={cx(classes.monthWideDayNumber, today && classes.monthWideDayNumberToday)}
@@ -233,18 +252,24 @@ const TimesheetCalendar = () => {
                   </Typography>
                 ))
               ) : cell.status === 'holiday' ? (
-                <Typography className={classes.monthWideTime}>Holiday</Typography>
+                <Typography className={classes.monthWideTime}>Public Holiday</Typography>
+              ) : cell.status === 'pto' ? (
+                <Typography className={classes.monthWideTime}>PTO</Typography>
+              ) : cell.status === 'rejected' ? (
+                <Typography className={classes.monthWideTime}>Rejected — refill entry</Typography>
               ) : null}
-              {/* mirror the dashboard card: a coloured rule under the day's
-                 number, tinted by status */}
-              <MuiBox
-                sx={{
-                  height: 3,
-                  borderRadius: 1,
-                  backgroundColor: `${color}66`,
-                  width: 'fit-content',
-                }}
-              />
+              {/* the dashboard card's status line, thickened (4px) and drawn
+                 only on timesheet days — full-day statuses use the fill */}
+              {line && (
+                <MuiBox
+                  sx={{
+                    height: 4,
+                    borderRadius: 2,
+                    backgroundColor: line,
+                    marginTop: 'auto',
+                  }}
+                />
+              )}
             </MuiBox>
           );
         })}
@@ -256,13 +281,15 @@ const TimesheetCalendar = () => {
   const renderWeekView = () => (
     <MuiBox className={classes.weekGrid}>
       {weekDays.map((d, idx) => {
-        const color = STATUS_COLORS[d.status];
+        const line = statusLine(d.status);
+        const fill = statusFill(d.status);
         const dimmed = hasSearch && !cellMatches(d);
         return (
           <MuiBox
             key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
             className={cx(classes.weekDayCard, dimmed && classes.matchDim)}
             onClick={() => openDay(d)}
+            sx={fill ? { backgroundColor: fill } : null}
           >
             <MuiBox className={classes.weekDayHeader}>
               <Typography className={classes.weekDayName}>{WEEKDAY_NAMES[idx]}</Typography>
@@ -284,14 +311,22 @@ const TimesheetCalendar = () => {
                 ))
               ) : (
                 <Typography className={classes.weekEmpty}>
-                  {d.status === 'holiday' ? 'Holiday' : 'No entry'}
+                  {d.status === 'holiday'
+                    ? 'Public Holiday'
+                    : d.status === 'pto'
+                      ? 'PTO'
+                      : d.status === 'rejected'
+                        ? 'Rejected — refill entry'
+                        : 'No entry'}
                 </Typography>
               )}
             </MuiBox>
-            <MuiBox
-              className={classes.weekStatusRule}
-              style={{ backgroundColor: d.status === 'none' ? 'transparent' : color }}
-            />
+            {/* the status line under the card — drawn only on timesheet
+               days; full-day states rely on the fill, colourless ones on
+               nothing */}
+            {line && (
+              <MuiBox className={classes.weekStatusRule} style={{ backgroundColor: line }} />
+            )}
           </MuiBox>
         );
       })}
@@ -380,12 +415,19 @@ const TimesheetCalendar = () => {
         </MuiBox>
 
         <MuiBox className={classes.legend}>
-          {CALENDAR_LEGEND.map(({ label, status }) => (
+          {CALENDAR_LEGEND.map(({ label, status, shape }) => (
             <span key={label} className={classes.legendItem}>
-              <span
-                className={classes.legendSwatch}
-                style={{ backgroundColor: `${STATUS_COLORS[status]}59` }}
-              />
+              {shape === 'line' ? (
+                <span
+                  className={classes.legendLine}
+                  style={{ backgroundColor: STATUS_COLORS[status] }}
+                />
+              ) : (
+                <span
+                  className={classes.legendSwatch}
+                  style={{ backgroundColor: STATUS_COLORS[status] }}
+                />
+              )}
               {label}
             </span>
           ))}

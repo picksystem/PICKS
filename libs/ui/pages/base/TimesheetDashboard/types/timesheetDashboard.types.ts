@@ -1,4 +1,23 @@
-export type DayStatus = 'draft' | 'approved' | 'missed' | 'holiday' | 'rejected' | 'none';
+/**
+ * A day's timesheet/leave state:
+ * - draft / pending / approved / missed  → timesheet days, drawn as a
+ *   line-level colour under the day
+ * - pto / holiday                        → full-day colour (personal time
+ *   off and public holidays paint the whole cell)
+ * - rejected                             → a leave application that was
+ *   rejected; the day drops back to the no-colour "no entry" state until it
+ *   is re-filled and re-submitted
+ * - none                                 → nothing recorded
+ */
+export type DayStatus =
+  | 'draft'
+  | 'approved'
+  | 'missed'
+  | 'pending'
+  | 'pto'
+  | 'holiday'
+  | 'rejected'
+  | 'none';
 
 export interface TimesheetDay {
   day: number;
