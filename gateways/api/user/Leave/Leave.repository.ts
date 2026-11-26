@@ -1,7 +1,6 @@
 import { prisma } from '@serviceops/database';
 import { BaseRepository } from '@serviceops/core/repository';
-import { UserLeaveBalance, UserLeaveRequest } from '@prisma/client';
-import { PrismaClient } from '@prisma/client';
+import { UserLeaveBalance, UserLeaveRequest, PrismaClient } from '@prisma/client';
 import { CreateLeaveRequestDto } from './Leave.dto';
 
 /**
@@ -54,6 +53,48 @@ export class LeaveRepository extends BaseRepository<
     });
   }
 
+  /** Load one request scoped to its owner (null when it isn't theirs). */
+  async findRequestById(userId: number, id: string): Promise<UserLeaveRequest | null> {
+    return this.prisma.userLeaveRequest.findFirst({
+      where: { id, userId },
+    });
+  }
+
+  /** Mark a request cancelled — audit trail (who/when) recorded on the row. */
+  async cancelRequest(id: string, cancelledBy: string): Promise<UserLeaveRequest> {
+    return this.prisma.userLeaveRequest.update({
+      where: { id },
+      data: {
+        status: 'cancelled',
+        cancelledAt: new Date(),
+        cancelledBy,
+      },
+    });
+  }
+
+  /**
+   * Edit a request — resets it to "submitted" so it re-enters approval.
+   * Caller must first verify ownership via findRequestById.
+   */
+  async updateRequest(
+    id: string,
+    data: Partial<CreateLeaveRequestDto>,
+    days?: number,
+  ): Promise<UserLeaveRequest> {
+    return this.prisma.userLeaveRequest.update({
+      where: { id },
+      data: {
+        ...(data.leaveType !== undefined ? { leaveType: data.leaveType } : {}),
+        ...(data.startDate !== undefined ? { startDate: data.startDate } : {}),
+        ...(data.endDate !== undefined ? { endDate: data.endDate } : {}),
+        ...(days !== undefined ? { days } : {}),
+        ...(data.reason !== undefined ? { reason: data.reason ?? null } : {}),
+        status: 'submitted',
+        submittedAt: new Date(),
+      },
+    });
+  }
+
   /* ── BaseRepository contract (stubs — leave data is user-scoped, not
        addressable by a bare balance id, so these intentionally do nothing). */
   async create(_data: CreateLeaveRequestDto): Promise<UserLeaveBalance> {
@@ -68,7 +109,10 @@ export class LeaveRepository extends BaseRepository<
     return null;
   }
 
-  async update(_id: string | number, _data: Partial<CreateLeaveRequestDto>): Promise<UserLeaveBalance> {
+  async update(
+    _id: string | number,
+    _data: Partial<CreateLeaveRequestDto>,
+  ): Promise<UserLeaveBalance> {
     throw new Error('Leave balance update is user-scoped');
   }
 

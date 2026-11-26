@@ -12,6 +12,8 @@ import {
   IAdminControlsResponse,
   ICustomField,
   IAdminKBArticle,
+  IUserDailyHours,
+  ISaveUserDailyHoursInput,
 } from '@serviceops/interfaces';
 import { baseApi } from './baseServices';
 
@@ -406,6 +408,24 @@ export const adminApi = baseApi.injectEndpoints({
       transformResponse: (response: IAdminControlsResponse) => response.data,
       invalidatesTags: ['AdminControls'],
     }),
+
+    // =============================================
+    // DAILY HOURS endpoints (user-specific daily hour overrides)
+    // =============================================
+    getUserDailyHours: builder.query<IUserDailyHours[], { userId: number }>({
+      query: ({ userId }) => ({ url: '/api/admin/daily-hours', params: { userId } }),
+      transformResponse: (response: { data: IUserDailyHours[]; message: string }) => response.data,
+      providesTags: ['UserDailyHours'],
+    }),
+    saveUserDailyHours: builder.mutation<IUserDailyHours[], ISaveUserDailyHoursInput>({
+      query: (body) => ({
+        url: '/api/admin/daily-hours',
+        method: 'PUT',
+        body,
+      }),
+      transformResponse: (response: { data: IUserDailyHours[]; message: string }) => response.data,
+      invalidatesTags: ['UserDailyHours'],
+    }),
   }),
   overrideExisting: false,
 });
@@ -447,6 +467,9 @@ export const {
   // AdminControls hooks
   useGetAdminControlsQuery,
   useUpdateAdminControlsMutation,
+  // DailyHours hooks
+  useGetUserDailyHoursQuery,
+  useSaveUserDailyHoursMutation,
   // Configuration hooks
   useGetConfigurationQuery,
   useUpdateConfigurationMutation,

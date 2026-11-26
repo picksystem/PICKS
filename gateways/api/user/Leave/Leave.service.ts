@@ -1,10 +1,12 @@
 import { BaseService } from '@serviceops/core/service';
+import { BadRequestException } from '@serviceops/middleware';
 import { UserLeaveBalance, UserLeaveRequest } from '@prisma/client';
 import { LeaveRepository } from './Leave.repository';
 import {
   CreateLeaveRequestDto,
   LeaveBalanceResponseDto,
   LeaveRequestResponseDto,
+  UpdateLeaveRequestDto,
 } from './Leave.dto';
 
 const fmtDate = (iso: string): string => {
@@ -75,5 +77,57 @@ export class LeaveService extends BaseService<
   async submit(userId: number, data: CreateLeaveRequestDto): Promise<LeaveRequestResponseDto> {
     const created = await this.leaveRepo.createRequest(userId, data);
     return toRequestDto(created);
+  }
+
+  /** Cancel a request — only while it is still awaiting a decision. */
+  async cancel(userId: number, id: string): Promise<LeaveRequestResponseDto> {
+    const existing = await this.leaveRepo.findRequestById(userId, id);
+    if (!existing) throw new BadRequestException('Leave request not found');
+    if (existing.status !== 'submitted') {
+      throw new BadRequestException(
+        `This leave request is ${existing.status} and cannot be cancelled`,
+      );
+    }
+    const cancelled = await this.leaveRepo.cancelRequest(id, String(userId));
+    return toRequestDto(cancelled);
+  }
+
+  /**
+   * Edit a request and reset it to "submitted" for re-approval.
+   * Open for submitted or previously-cancelled requests; decided ones
+   * (approved / rejected) are locked.
+   */
+  async edit(
+    userId: number,
+    id: string,
+    data: UpdateLeaveRequestDto,
+  ): Promise<LeaveRequestResponseDto> {
+    const existing = await this.leaveRepo.findRequestById(userId, id);
+    if (!existing) throw new BadRequestException('Leave request not found');
+    if (!['submitted', 'cancelled'].includes(existing.status)) {
+      throw new BadRequestException(
+        `This leave request is ${existing.status} and can no longer be edited`,
+      );
+    }
+    /* Recompute the inclusive day count when the dates change and the client
+       didn't send an explicit day figure. */
+    const hasDateChange = data.startDate !== undefined || data.endDate !== undefined;
+    let { days } = data;
+    if (hasDateChange && days === undefined) {
+      const start = data.startDate ?? existing.startDate;
+      const end = data.endDate ?? existing.endDate;
+      days = Math.max(1, (new Date(end).getTime() - new Date(start).getTime()) / 86400000 + 1);
+    }
+    const updated = await this.leaveRepo.updateRequest(
+      id,
+      {
+        leaveType: data.leaveType,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        reason: data.reason,
+      },
+      days,
+    );
+    return toRequestDto(updated);
   }
 }

@@ -8,7 +8,17 @@ import {
   PageHeader,
   type Column,
 } from '../../../components';
-import { Stack } from '@mui/material';
+import {
+  Stack,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Select,
+} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import ChecklistIcon from '@mui/icons-material/Checklist';
@@ -18,10 +28,24 @@ import PendingIcon from '@mui/icons-material/Pending';
 import CancelIcon from '@mui/icons-material/Cancel';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import InfoIcon from '@mui/icons-material/Info';
+import EditIcon from '@mui/icons-material/Edit';
 import { GenericPanel, type TableConfig } from '@serviceops/genericpanel';
 import { useAuth, useNotification } from '@serviceops/hooks';
-import { useGetLeaveBalanceQuery, useGetLeaveRequestsQuery } from '@serviceops/services';
-import type { ILeaveBalance, ILeaveRequest, ILeaveStatus } from '@serviceops/interfaces';
+import {
+  useGetLeaveBalanceQuery,
+  useGetLeaveRequestsQuery,
+  useCancelLeaveRequestMutation,
+  useUpdateLeaveRequestMutation,
+} from '@serviceops/services';
+import { ConfigFormDialog } from '@serviceops/configdialogs';
+import {
+  ILeaveBalance,
+  ILeaveRequest,
+  ILeaveStatus,
+  IUpdateLeaveRequestInput,
+} from '@serviceops/interfaces';
+import { TextField } from '@serviceops/component';
+import { DatePickerField } from '../Configuration/shared/GenericPanel/components/DatePickerField/DatePickerField';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import CreateLeaveModal, { KNOWN_LEAVE_TYPES } from '../TimesheetDashboard/CreateLeaveModal';
 import { useStyles } from './styles';
@@ -52,8 +76,8 @@ interface LeaveRow {
   approvedBy: string | null;
 }
 
-/* Colour-coded status pill: Approved (green check) / Cancelled (red cancel) /
-   Submitted (amber pending) — mirrors the reference dashboard chips. */
+/* Colour-coded status pill: Approved (green check) / Cancelled (neutral grey) /
+   Rejected (red cancel) / Submitted (amber pending). */
 const StatusPill = ({ status }: { status: ILeaveStatus }) => {
   if (status === 'approved')
     return (
@@ -64,12 +88,21 @@ const StatusPill = ({ status }: { status: ILeaveStatus }) => {
         </Typography>
       </Stack>
     );
+  if (status === 'cancelled')
+    return (
+      <Stack direction='row' spacing={0.5} alignItems='center'>
+        <CancelIcon sx={{ color: '#64748b', fontSize: 15 }} />
+        <Typography variant='caption' sx={{ color: '#64748b', fontWeight: 700 }}>
+          Cancelled
+        </Typography>
+      </Stack>
+    );
   if (status === 'rejected')
     return (
       <Stack direction='row' spacing={0.5} alignItems='center'>
         <CancelIcon sx={{ color: '#d32f2f', fontSize: 15 }} />
         <Typography variant='caption' sx={{ color: '#d32f2f', fontWeight: 700 }}>
-          Cancelled
+          Rejected
         </Typography>
       </Stack>
     );
@@ -83,15 +116,136 @@ const StatusPill = ({ status }: { status: ILeaveStatus }) => {
   );
 };
 
+/**
+ * "Edit time-off" form — pre-filled from the request being edited. Saves via
+ * the caller's `onSave` (which POSTs the edit + resubmits for approval).
+ * Rendered with `key`ed remount so the draft resets for each row. */
+const EditLeaveDialog = ({
+  request,
+  leaveTypes,
+  saving,
+  onSave,
+  onClose,
+}: {
+  request: ILeaveRequest;
+  leaveTypes: string[];
+  saving: boolean;
+  onSave: (draft: IUpdateLeaveRequestInput) => void;
+  onClose: () => void;
+}) => {
+  const [leaveType, setLeaveType] = useState(request.leaveType);
+  const [startDate, setStartDate] = useState(request.startDate);
+  const [endDate, setEndDate] = useState(request.endDate);
+  const [reason, setReason] = useState(request.reason ?? '');
+
+  return (
+    <ConfigFormDialog
+      open
+      onClose={onClose}
+      onSubmit={() =>
+        onSave({
+          leaveType,
+          startDate,
+          endDate: endDate || startDate,
+          reason: reason.trim() || null,
+        })
+      }
+      isEdit
+      icon={<EditIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      accent={APPROVED_ESTIMATES_ACCENT}
+      title='Time-Off'
+      editTitle='Edit Time-Off'
+      editSubtitle='Editing resubmits the request for the approval process'
+      submitLabel='Save & resubmit'
+      submitDisabled={!startDate || !leaveType || saving}
+      maxWidth='sm'
+    >
+      <FormControl fullWidth size='small'>
+        <InputLabel id='edit-leave-type'>Leave type</InputLabel>
+        <Select
+          labelId='edit-leave-type'
+          label='Leave type'
+          value={leaveType}
+          onChange={(e) => setLeaveType(e.target.value)}
+        >
+          {leaveTypes.map((t) => (
+            <MenuItem key={t} value={t}>
+              {t}
+            </MenuItem>
+          ))}
+        </Select>
+      </FormControl>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <DatePickerField label='Start date' value={startDate} onChange={setStartDate} required />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <DatePickerField label='End date (optional)' value={endDate} onChange={setEndDate} />
+        </Box>
+      </Stack>
+      <TextField
+        label='Your wish / reason'
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        fullWidth
+        size='small'
+        multiline
+        minRows={2}
+      />
+    </ConfigFormDialog>
+  );
+};
+
 const LeaveDashboard = () => {
   const { classes } = useStyles();
   const notify = useNotification();
   const { user } = useAuth();
 
   const [createOpen, setCreateOpen] = useState(false);
+  /* Row awaiting the "Cancel time-off" confirmation (null when closed). */
+  const [cancelTarget, setCancelTarget] = useState<ILeaveRequest | null>(null);
+  /* Row awaiting the "Edit time-off" confirmation → then the edit form. */
+  const [editConfirmTarget, setEditConfirmTarget] = useState<ILeaveRequest | null>(null);
+  const [editTarget, setEditTarget] = useState<ILeaveRequest | null>(null);
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [], refetch: refetchRequests } = useGetLeaveRequestsQuery();
+  const [cancelRequest, { isLoading: cancelling }] = useCancelLeaveRequestMutation();
+  const [editRequest, { isLoading: editing }] = useUpdateLeaveRequestMutation();
+
+  /* ── Cancel time-off: confirm, then POST /requests/:id/cancel ── */
+  const confirmCancel = () => {
+    if (!cancelTarget) return;
+    const { id } = cancelTarget;
+    cancelRequest({ id })
+      .unwrap()
+      .then(() => {
+        setCancelTarget(null);
+        refetchRequests();
+        refetchBalance();
+        notify.success('Leave request cancelled');
+      })
+      .catch(() => notify.error('The leave request could not be cancelled'));
+  };
+
+  /* ── Edit time-off: confirm (resubmission warning), then open the form ── */
+  const openEditForm = (request: ILeaveRequest) => {
+    setEditConfirmTarget(null);
+    setEditTarget(request);
+  };
+
+  const handleEditSave = (draft: IUpdateLeaveRequestInput) => {
+    if (!editTarget) return;
+    editRequest({ id: editTarget.id, data: draft })
+      .unwrap()
+      .then(() => {
+        setEditTarget(null);
+        refetchRequests();
+        refetchBalance();
+        notify.success('Leave request updated and resubmitted for approval');
+      })
+      .catch(() => notify.error('The leave request could not be edited'));
+  };
 
   /* Build the canonical card list first (the five known leave types always
      render, 0/0 when the API has no stored row for the type), then the type
@@ -207,6 +361,57 @@ const LeaveDashboard = () => {
               <InfoIcon sx={{ fontSize: 16 }} />
             </IconButton>
           </Tooltip>
+        );
+      },
+    },
+    {
+      /* Row-level actions: "Cancel time-off" (submitted only) and
+         "Edit time-off" (submitted / cancelled). Each first opens a
+         confirmation dialog before the mutation runs. */
+      id: 'action',
+      label: 'Action',
+      minWidth: 200,
+      sortable: false,
+      filterable: false,
+      format: (_v, row) => {
+        const leaveRow = row as unknown as LeaveRow;
+        const request = leaveRequests.find((r) => r.id === leaveRow.id);
+        const canEdit = leaveRow.status === 'submitted' || leaveRow.status === 'cancelled';
+        return (
+          <Stack direction='row' spacing={1}>
+            {leaveRow.status === 'submitted' && (
+              <Button
+                variant='outlined'
+                size='small'
+                startIcon={<CancelIcon />}
+                sx={{
+                  textTransform: 'none',
+                  color: '#d32f2f',
+                  borderColor: '#d32f2f',
+                  '&:hover': { borderColor: '#d32f2f' },
+                }}
+                onClick={() => request && setCancelTarget(request)}
+              >
+                Cancel time-off
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                variant='outlined'
+                size='small'
+                startIcon={<EditIcon />}
+                sx={{
+                  textTransform: 'none',
+                  color: '#2d5ebb',
+                  borderColor: '#2d5ebb',
+                  '&:hover': { borderColor: '#2d5ebb' },
+                }}
+                onClick={() => request && setEditConfirmTarget(request)}
+              >
+                Edit time-off
+              </Button>
+            )}
+          </Stack>
         );
       },
     },
@@ -520,6 +725,73 @@ const LeaveDashboard = () => {
         onSuccess={handleLeaveCreated}
         leaveTypes={leaveTypes}
       />
+
+      {/* "Cancel time-off" confirmation */}
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        maxWidth='xs'
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Cancel time-off</DialogTitle>
+        <DialogContent>
+          <Typography variant='body2' color='text.secondary'>
+            You are about to cancel the time-off, do you want to proceed?
+          </Typography>
+          {cancelTarget && (
+            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>
+              {cancelTarget.period} — {cancelTarget.leaveType}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCancelTarget(null)} variant='outlined'>
+            Dismiss
+          </Button>
+          <Button color='error' onClick={confirmCancel} disabled={cancelling} variant='contained'>
+            {cancelling ? 'Cancelling…' : 'Cancel time-off'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* "Edit time-off" resubmission-confirmation */}
+      <Dialog
+        open={Boolean(editConfirmTarget)}
+        onClose={() => setEditConfirmTarget(null)}
+        maxWidth='xs'
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700 }}>Edit time-off</DialogTitle>
+        <DialogContent>
+          <Typography variant='body2' color='text.secondary'>
+            You are about to edit the time-off request, once edited, you have to submit the request
+            for the approval process. Do you want to proceed?
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditConfirmTarget(null)} variant='outlined'>
+            Dismiss
+          </Button>
+          <Button
+            onClick={() => editConfirmTarget && openEditForm(editConfirmTarget)}
+            variant='contained'
+          >
+            Continue
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* "Edit time-off" form (opened after the confirmation above) */}
+      {editTarget && (
+        <EditLeaveDialog
+          key={editTarget.id}
+          request={editTarget}
+          leaveTypes={leaveTypes}
+          saving={editing}
+          onSave={handleEditSave}
+          onClose={() => setEditTarget(null)}
+        />
+      )}
     </Box>
   );
 };

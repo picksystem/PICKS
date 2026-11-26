@@ -16,6 +16,10 @@ export interface TimesheetLine {
   internalNote: string;
   billable: boolean;
   dayValues: Record<string, number>;
+  /** Per-day external notes keyed by the local short day key ("mon"…"sun"). */
+  dayExternalNotes?: Record<string, string>;
+  /** Per-day internal notes keyed by the local short day key ("mon"…"sun"). */
+  dayInternalNotes?: Record<string, string>;
   status: TimesheetStatus;
   liked?: boolean;
   favourited?: boolean;

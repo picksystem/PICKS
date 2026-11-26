@@ -2,7 +2,12 @@ import { Response, NextFunction } from 'express';
 import { ValidationError } from 'yup';
 import { AuthRequest, BadRequestException } from '@serviceops/middleware';
 import { LeaveService } from './Leave.service';
-import { CreateLeaveRequestSchema, CreateLeaveRequestDto } from './Leave.dto';
+import {
+  CreateLeaveRequestSchema,
+  CreateLeaveRequestDto,
+  UpdateLeaveRequestSchema,
+  UpdateLeaveRequestDto,
+} from './Leave.dto';
 
 /**
  * Controller for the user's leave / time-off endpoints.
@@ -44,6 +49,36 @@ export class LeaveController {
       };
       const result = await this.service.submit(req.user!.id, data);
       res.status(201).json({ message: 'Leave request submitted for approval', data: result });
+    } catch (error) {
+      this.handle(error, next);
+    }
+  };
+
+  /** POST /api/user/leave/requests/:id/cancel — cancel a submitted request */
+  cancel = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const result = await this.service.cancel(req.user!.id, id);
+      res.json({ message: 'Leave request cancelled', data: result });
+    } catch (error) {
+      this.handle(error, next);
+    }
+  };
+
+  /** PUT /api/user/leave/requests/:id — edit + resubmit a request */
+  edit = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const id = String(req.params.id);
+      const validated = await UpdateLeaveRequestSchema.validate(req.body, {
+        abortEarly: false,
+        stripUnknown: true,
+      });
+      const data: UpdateLeaveRequestDto = {
+        ...validated,
+        reason: validated.reason ?? null,
+      };
+      const result = await this.service.edit(req.user!.id, id, data);
+      res.json({ message: 'Leave request updated and resubmitted for approval', data: result });
     } catch (error) {
       this.handle(error, next);
     }

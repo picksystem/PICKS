@@ -8,6 +8,7 @@ import {
   ILeaveBalance,
   ILeaveRequest,
   ICreateLeaveRequestInput,
+  IUpdateLeaveRequestInput,
   ILeaveApiResponse,
 } from '@serviceops/interfaces';
 import { baseApi } from './baseServices';
@@ -38,9 +39,38 @@ export const leaveApi = baseApi.injectEndpoints({
       transformResponse: (response: ILeaveApiResponse<ILeaveRequest>) => response.data,
       invalidatesTags: ['Leave'],
     }),
+
+    /** POST /api/user/leave/requests/:id/cancel — cancel a submitted request */
+    cancelLeaveRequest: builder.mutation<ILeaveRequest, { id: string }>({
+      query: ({ id }) => ({
+        url: `/api/user/leave/requests/${id}/cancel`,
+        method: 'POST',
+      }),
+      transformResponse: (response: ILeaveApiResponse<ILeaveRequest>) => response.data,
+      invalidatesTags: ['Leave'],
+    }),
+
+    /** PUT /api/user/leave/requests/:id — edit + resubmit a request */
+    updateLeaveRequest: builder.mutation<
+      ILeaveRequest,
+      { id: string; data: IUpdateLeaveRequestInput }
+    >({
+      query: ({ id, data }) => ({
+        url: `/api/user/leave/requests/${id}`,
+        method: 'PUT',
+        body: data,
+      }),
+      transformResponse: (response: ILeaveApiResponse<ILeaveRequest>) => response.data,
+      invalidatesTags: ['Leave'],
+    }),
   }),
   overrideExisting: false,
 });
 
-export const { useGetLeaveBalanceQuery, useGetLeaveRequestsQuery, useSubmitLeaveRequestMutation } =
-  leaveApi;
+export const {
+  useGetLeaveBalanceQuery,
+  useGetLeaveRequestsQuery,
+  useSubmitLeaveRequestMutation,
+  useCancelLeaveRequestMutation,
+  useUpdateLeaveRequestMutation,
+} = leaveApi;

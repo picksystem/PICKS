@@ -32,6 +32,10 @@ export interface TimesheetLineResponseDto {
   favourited: boolean;
   liked: boolean;
   attachments: string[] | null;
+  /** Per-day external notes: dayKey ("monday"…"sunday") → note. */
+  dayExternalNotes: Partial<Record<TimesheetLineDayKey, string>> | null;
+  /** Per-day internal notes: dayKey ("monday"…"sunday") → note. */
+  dayInternalNotes: Partial<Record<TimesheetLineDayKey, string>> | null;
 }
 
 export interface TimesheetTotalsResponseDto {
@@ -93,6 +97,43 @@ const DAY_HOURS = (label: string) =>
     .max(24, `${label} hours must be 24 or less`)
     .default(0);
 
+const DAY_KEYS = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const;
+
+/** Per-day note maps: dayKey ("monday"…"sunday") → free-text note. The
+ *  client sends a plain object; the repository stores it as a JSON string
+ *  (the DB column is TEXT, matching the `attachments` convention). */
+export type DayNoteMap = Record<string, string | null>;
+
+const DAY_NOTES = (label: string) =>
+  yup
+    .object()
+    .nullable()
+    .test('dayNotes', `${label} notes must be a flat object of day → string`, (value, ctx) => {
+      if (value === null || value === undefined) return true;
+      if (typeof value !== 'object' || Array.isArray(value)) {
+        return ctx.createError({ message: `${label} notes must be an object` });
+      }
+      for (const [k, v] of Object.entries(value)) {
+        if (!(DAY_KEYS as readonly string[]).includes(k)) {
+          return ctx.createError({
+            message: `${label} notes may only use the day keys monday..sunday`,
+          });
+        }
+        if (v !== null && v !== undefined && typeof v !== 'string') {
+          return ctx.createError({ message: `${label} notes must be strings` });
+        }
+      }
+      return true;
+    }) as unknown as yup.MixedSchema<DayNoteMap | null>;
+
 export const CreateTimesheetLineSchema = yup.object({
   client: yup.string().required('Client is required').max(200),
   project: yup.string().max(200).nullable(),
@@ -100,6 +141,8 @@ export const CreateTimesheetLineSchema = yup.object({
   externalNote: yup.string().max(50_000).nullable(),
   internalNote: yup.string().max(50_000).nullable(),
   billable: yup.boolean().default(true),
+  dayExternalNotes: DAY_NOTES('External'),
+  dayInternalNotes: DAY_NOTES('Internal'),
   monday: DAY_HOURS('Monday'),
   tuesday: DAY_HOURS('Tuesday'),
   wednesday: DAY_HOURS('Wednesday'),
@@ -118,6 +161,8 @@ export const UpdateTimesheetLineSchema = yup.object({
   externalNote: yup.string().max(50_000).nullable(),
   internalNote: yup.string().max(50_000).nullable(),
   billable: yup.boolean(),
+  dayExternalNotes: DAY_NOTES('External'),
+  dayInternalNotes: DAY_NOTES('Internal'),
   monday: DAY_HOURS('Monday'),
   tuesday: DAY_HOURS('Tuesday'),
   wednesday: DAY_HOURS('Wednesday'),

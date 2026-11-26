@@ -43,6 +43,15 @@ export interface ICreateLeaveRequestInput {
   reason?: string | null;
 }
 
+/** Payload for PUT /api/user/leave/requests/:id — edit + resubmit a request */
+export interface IUpdateLeaveRequestInput {
+  leaveType?: string;
+  startDate?: string;
+  endDate?: string;
+  days?: number;
+  reason?: string | null;
+}
+
 /** Response envelope used across the user API */
 export interface ILeaveApiResponse<T> {
   message: string;

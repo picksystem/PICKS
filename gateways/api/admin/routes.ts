@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import adminControlsRoutes from './AdminControls/AdminControls.routes';
+import dailyHoursRoutes from './DailyHours/DailyHours.routes';
 import configurationRoutes from './Configuration/Configuration.routes';
 import ticketTypeRoutes from './TicketType/TicketType.routes';
 import customFieldRoutes from './CustomField/CustomField.routes';
@@ -17,6 +18,7 @@ export function buildAdminRouter(ticketRouter?: Router): Router {
   const router = Router();
 
   router.use(`/${ADMIN_PATHS.ADMIN_CONTROLS}`, adminControlsRoutes);
+  router.use('/daily-hours', dailyHoursRoutes);
   router.use(`/${ADMIN_PATHS.CONFIGURATION}`, configurationRoutes);
   router.use(`/${ADMIN_PATHS.TICKET_TYPE}`, ticketTypeRoutes);
   router.use(`/${ADMIN_PATHS.CUSTOM_FIELD}`, customFieldRoutes);

@@ -317,6 +317,54 @@ const buildWeekFromStart = (weekStart: string): DayEntry[] => {
    "monday"…"sunday") and the page's local line model (keys "mon"…"sun").
    All edits happen locally; Save/Submit ship the converted payload and the
    refetched sheet re-seeds the table. */
+
+/* Local short day-key ↔ API full-word key (same mapping the dayValues use). */
+const FULL_TO_SHORT: Record<string, string> = {
+  monday: 'mon',
+  tuesday: 'tue',
+  wednesday: 'wed',
+  thursday: 'thu',
+  friday: 'fri',
+  saturday: 'sat',
+  sunday: 'sun',
+};
+const SHORT_TO_FULL: Record<string, string> = {
+  mon: 'monday',
+  tue: 'tuesday',
+  wed: 'wednesday',
+  thu: 'thursday',
+  fri: 'friday',
+  sat: 'saturday',
+  sun: 'sunday',
+};
+
+/* Map an API per-day note record (full-word keys) to the local short keys,
+   dropping empty values. Returns undefined when there is nothing to carry. */
+const dayNotesToLocal = (
+  notes: Partial<Record<string, string>> | null | undefined,
+): Record<string, string> | undefined => {
+  if (!notes) return undefined;
+  const out: Record<string, string> = {};
+  for (const [fullKey, val] of Object.entries(notes)) {
+    const shortKey = FULL_TO_SHORT[fullKey];
+    if (shortKey && val) out[shortKey] = val;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+
+/* Reverse of the above: local short-keyed notes → API full-word notes. */
+const dayNotesToSave = (
+  notes: Record<string, string> | undefined,
+): Record<string, string | null> | undefined => {
+  if (!notes) return undefined;
+  const out: Record<string, string | null> = {};
+  for (const [shortKey, val] of Object.entries(notes)) {
+    const fullKey = SHORT_TO_FULL[shortKey];
+    if (fullKey && val) out[fullKey] = val;
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+
 const toLocalLine = (line: ITimesheetLine): TimesheetLine => ({
   id: line.id,
   client: line.client,
@@ -338,6 +386,8 @@ const toLocalLine = (line: ITimesheetLine): TimesheetLine => ({
   liked: line.liked,
   favourited: line.favourited,
   attachments: line.attachments ?? undefined,
+  dayExternalNotes: dayNotesToLocal(line.dayExternalNotes),
+  dayInternalNotes: dayNotesToLocal(line.dayInternalNotes),
 });
 
 const toSaveLine = (line: TimesheetLine): ISaveTimesheetLineInput => ({
@@ -347,6 +397,8 @@ const toSaveLine = (line: TimesheetLine): ISaveTimesheetLineInput => ({
   externalNote: line.externalNote || null,
   internalNote: line.internalNote || null,
   billable: line.billable,
+  dayExternalNotes: dayNotesToSave(line.dayExternalNotes),
+  dayInternalNotes: dayNotesToSave(line.dayInternalNotes),
   monday: line.dayValues.mon ?? 0,
   tuesday: line.dayValues.tue ?? 0,
   wednesday: line.dayValues.wed ?? 0,
@@ -1338,6 +1390,15 @@ const Timesheet = () => {
     draft: string;
   }>({ open: false, lineId: '', kind: 'external', draft: '' });
 
+  /* Per-day notes: the open day's (line, weekday) pair plus a draft for each
+     of that day's external + internal note. One dialog edits both at once —
+     the notes are stored per line per weekday, not per row. */
+  const [dayNoteDialog, setDayNoteDialog] = useState<{
+    open: boolean;
+    lineId: string;
+    dayKey: string;
+  }>({ open: false, lineId: '', dayKey: '' });
+
   /* "Use advanced notes": week-level external + internal comments that apply
      to the entire timesheet of the selected week (not per line). The dialog
      is opened by the toolbar action; the saved values are shown in a compact
@@ -1446,6 +1507,36 @@ const Timesheet = () => {
       [noteDialog.kind === 'external' ? 'externalNote' : 'internalNote']: noteDialog.draft,
     });
     closeNoteDialog();
+  };
+
+  /* ── Per-day notes: open / save a single weekday's external + internal ── */
+  const openDayNoteDialog = (lineId: string, dayKey: string) => {
+    setDayNoteDialog({ open: true, lineId, dayKey });
+  };
+
+  const closeDayNoteDialog = () => {
+    setDayNoteDialog((prev) => ({ ...prev, open: false, dayKey: '' }));
+  };
+
+  const saveDayNoteDialog = (lineId: string, dayKey: string, external: string, internal: string) => {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.id !== lineId) return line;
+        const clean = (v: string) => (v.trim() ? v : undefined);
+        const put = (rec: Record<string, string> | undefined, k: string, v?: string) => {
+          const next = { ...(rec ?? {}) };
+          if (v) next[k] = v;
+          else delete next[k];
+          return Object.keys(next).length ? next : undefined;
+        };
+        return {
+          ...line,
+          dayExternalNotes: put(line.dayExternalNotes, dayKey, clean(external)),
+          dayInternalNotes: put(line.dayInternalNotes, dayKey, clean(internal)),
+        };
+      }),
+    );
+    closeDayNoteDialog();
   };
 
   const allLinesSelected = lines.length > 0 && lines.every((l) => selectedLineIds[l.id]);

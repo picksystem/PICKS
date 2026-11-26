@@ -31,6 +31,10 @@ export interface ITimesheetLine {
   favourited: boolean;
   liked: boolean;
   attachments: string[] | null;
+  /** Per-day external notes: dayKey ("monday"…"sunday") → note. */
+  dayExternalNotes: Partial<Record<ITimesheetDayKey, string>> | null;
+  /** Per-day internal notes: dayKey ("monday"…"sunday") → note. */
+  dayInternalNotes: Partial<Record<ITimesheetDayKey, string>> | null;
 }
 
 export interface ITimesheetTotals {
@@ -88,6 +92,10 @@ export interface ISaveTimesheetLineInput {
   externalNote?: string | null;
   internalNote?: string | null;
   billable: boolean;
+  /** Per-day external notes: dayKey ("monday"…"sunday") → note. */
+  dayExternalNotes?: Partial<Record<ITimesheetDayKey, string>> | null;
+  /** Per-day internal notes: dayKey ("monday"…"sunday") → note. */
+  dayInternalNotes?: Partial<Record<ITimesheetDayKey, string>> | null;
   monday: number;
   tuesday: number;
   wednesday: number;

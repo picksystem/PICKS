@@ -50,6 +50,25 @@ export class TimesheetRepository extends BaseRepository<
     });
   }
 
+  /** Serialize the optional per-day note maps to a JSON string (or null).
+   *  The column is TEXT, following the `attachments` convention. */
+  private static dayNotes(data: CreateTimesheetLineDto | Partial<UpdateTimesheetLineDto>) {
+    const toStored = (v: unknown): string | null =>
+      v === null || v === undefined
+        ? null
+        : JSON.stringify(
+            Object.fromEntries(
+              Object.entries(typeof v === 'object' ? (v as Record<string, unknown>) : {}).map(
+                ([k, val]) => [k, val === undefined ? null : val],
+              ),
+            ),
+          );
+    return {
+      dayExternalNotes: toStored(data.dayExternalNotes),
+      dayInternalNotes: toStored(data.dayInternalNotes),
+    };
+  }
+
   /** Replace the sheet's lines wholesale. Returns the created rows — the input
    *  DTOs carry no ids, and the caller needs the server-assigned ones. */
   async replaceLines(
@@ -61,6 +80,7 @@ export class TimesheetRepository extends BaseRepository<
     await this.prisma.timesheetLine.createMany({
       data: lines.map((line) => ({
         ...line,
+        ...TimesheetRepository.dayNotes(line),
         timesheetId,
       })),
     });
@@ -71,6 +91,7 @@ export class TimesheetRepository extends BaseRepository<
     return this.prisma.timesheetLine.create({
       data: {
         ...data,
+        ...TimesheetRepository.dayNotes(data),
         timesheetId,
       },
     });
@@ -109,6 +130,13 @@ export class TimesheetRepository extends BaseRepository<
       'sunday',
     ]) {
       if (cols[key] !== undefined) patch[key] = cols[key] as string | number | boolean | null;
+    }
+    /* Per-day notes are JSON-string columns — serialize only when sent. */
+    if (cols.dayExternalNotes !== undefined) {
+      patch.dayExternalNotes = TimesheetRepository.dayNotes(data).dayExternalNotes;
+    }
+    if (cols.dayInternalNotes !== undefined) {
+      patch.dayInternalNotes = TimesheetRepository.dayNotes(data).dayInternalNotes;
     }
     return this.prisma.timesheetLine.update({
       where: { id: lineId },

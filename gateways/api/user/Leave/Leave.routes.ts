@@ -13,5 +13,7 @@ const router = Router();
 router.get('/balance', controller.balance);
 router.get('/requests', controller.requests);
 router.post('/requests', controller.submit);
+router.post('/requests/:id/cancel', controller.cancel);
+router.put('/requests/:id', controller.edit);
 
 export default router;

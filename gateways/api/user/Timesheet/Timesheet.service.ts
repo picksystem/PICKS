@@ -81,6 +81,18 @@ const computeTotals = (lines: TimesheetLine[]): TimesheetTotalsResponseDto => {
   return { perDay, grand, billableRatio, holidayHours, leaveHours };
 };
 
+/** The per-day note columns are stored as JSON strings (dayKey → note).
+ *  Parse back to a plain object for the response; null/invalid → null. */
+const parseDayNotes = (raw: string | null): Record<string, string> | null => {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
 const toLineDto = (line: TimesheetLine): TimesheetLineResponseDto => ({
   id: line.id,
   client: line.client,
@@ -102,6 +114,8 @@ const toLineDto = (line: TimesheetLine): TimesheetLineResponseDto => ({
   favourited: line.favourited,
   liked: line.liked,
   attachments: line.attachments ? (JSON.parse(line.attachments) as string[]) : null,
+  dayExternalNotes: parseDayNotes(line.dayExternalNotes),
+  dayInternalNotes: parseDayNotes(line.dayInternalNotes),
 });
 
 /**

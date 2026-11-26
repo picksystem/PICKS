@@ -22,6 +22,8 @@ export class AdminControlsController {
       signUpStyle,
       forgotPasswordStyle,
       theme,
+      maxHoursPerDay,
+      allowOverMaxHours,
       updatedBy,
     } = req.body;
 
@@ -35,6 +37,8 @@ export class AdminControlsController {
     if (signUpStyle !== undefined) updateData.signUpStyle = signUpStyle;
     if (forgotPasswordStyle !== undefined) updateData.forgotPasswordStyle = forgotPasswordStyle;
     if (theme !== undefined) updateData.theme = theme;
+    if (maxHoursPerDay !== undefined) updateData.maxHoursPerDay = maxHoursPerDay;
+    if (allowOverMaxHours !== undefined) updateData.allowOverMaxHours = allowOverMaxHours;
     if (updatedBy !== undefined) updateData.updatedBy = updatedBy;
 
     let controls = await this.prisma.adminControls.findFirst();

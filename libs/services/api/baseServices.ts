@@ -55,6 +55,7 @@ export const baseApi = createApi({
     'KBArticle',
     'Timesheet',
     'Leave',
+    'UserDailyHours',
   ],
   endpoints: () => ({}), // intentionally empty - endpoints added by injectEndpoints
 });
