@@ -23,6 +23,20 @@ import {
   serializeRichText,
 } from '../Configuration/shared/RichTextEditor';
 
+/**
+ * The canonical leave types every balance view shows a card for. Callers
+ * always offer these in the Create Time-Off type dropdown (even when the API
+ * has no stored balance row yet), plus any extra types the balance API
+ * happens to return — so "Absent" etc. stay pickable.
+ */
+export const KNOWN_LEAVE_TYPES = [
+  'Privilege Leave',
+  'Casual Leave',
+  'Sick Leave',
+  'Optional Holiday',
+  'Absent',
+] as const;
+
 interface CreateLeaveModalProps {
   open: boolean;
   onClose: () => void;

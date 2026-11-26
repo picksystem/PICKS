@@ -23,7 +23,7 @@ import { useAuth, useNotification } from '@serviceops/hooks';
 import { useGetLeaveBalanceQuery, useGetLeaveRequestsQuery } from '@serviceops/services';
 import type { ILeaveBalance, ILeaveRequest, ILeaveStatus } from '@serviceops/interfaces';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
-import CreateLeaveModal from '../TimesheetDashboard/CreateLeaveModal';
+import CreateLeaveModal, { KNOWN_LEAVE_TYPES } from '../TimesheetDashboard/CreateLeaveModal';
 import { useStyles } from './styles';
 
 /* Same button look as the GenericPanel "New" button (Configuration pages) */
@@ -33,18 +33,10 @@ const panelButtonSx = {
   '&:hover': { bgcolor: '#2d5ebb' },
 };
 
-/* The reference dashboard always shows a card per leave type — Privilege
-   Leave, Casual Leave, Sick Leave, Absent and Optional Holiday. The API only
-   returns the types that have a stored balance row, so the card row is built
-   from this canonical list (0/0 when the API has no row for the type) plus
-   any extra types the API happens to return. */
-const KNOWN_LEAVE_TYPES = [
-  'Privilege Leave',
-  'Casual Leave',
-  'Sick Leave',
-  'Optional Holiday',
-  'Absent',
-] as const;
+/* The card row is built from the canonical leave-type list (from
+   CreateLeaveModal, so both surfaces share one source) — 0/0 when the API
+   has no stored balance row for a type — plus any extra types the API
+   happens to return. */
 
 /* ── Flattened row shape for the panel columns (precomputed labels) ── */
 interface LeaveRow {

@@ -60,6 +60,7 @@ import {
   useSaveTimesheetMutation,
   useSubmitTimesheetMutation,
   useDeleteTimesheetLineMutation,
+  useGetLeaveBalanceQuery,
 } from '@serviceops/services';
 import type {
   ITimesheetLine,
@@ -84,6 +85,7 @@ import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/com
 import { useStyles } from './styles';
 import { useConfiguration } from '../Configuration/hooks/useConfiguration';
 import { TimesheetLine, DayEntry } from './types/timesheet.types';
+import CreateLeaveModal, { KNOWN_LEAVE_TYPES } from '../TimesheetDashboard/CreateLeaveModal';
 
 export const theme_warning = '#ff9800';
 export const theme_success = '#008a00';
@@ -1241,6 +1243,21 @@ const Timesheet = () => {
   /* Approval History tab: the user's submitted / approved / rejected weeks */
   const { data: approvalHistory = [] } = useGetTimesheetApprovalHistoryQuery();
 
+  /* "Leave" (toolbar): the shared Create Time-Off dialog — same modal as the
+     Leave Dashboard's "Apply Leave" button. The type dropdown is fed by the
+     user's balance rows (the five known types always, plus any extra types
+     the API returns), mirroring LeaveDashboard. */
+  const { data: leaveBalance = [], refetch: refetchLeaveBalance } = useGetLeaveBalanceQuery();
+  const leaveTypes = useMemo(
+    () => [
+      ...KNOWN_LEAVE_TYPES,
+      ...leaveBalance
+        .map((b) => b.leaveType)
+        .filter((t) => !(KNOWN_LEAVE_TYPES as readonly string[]).includes(t)),
+    ],
+    [leaveBalance],
+  );
+
   /* Tab 2 (My Allocation) is not built yet — keep the tab but surface a
      placeholder panel instead of a dead button, as in the reference UI */
   const handleTabChange = (_: unknown, value: number) => {
@@ -1321,6 +1338,15 @@ const Timesheet = () => {
 
   /* "Edit" (toolbar) opens a selection dialog to target the affected line(s) */
   const [editSelectionOpen, setEditSelectionOpen] = useState(false);
+
+  /* "Leave" (toolbar) opens the shared Create Time-Off dialog */
+  const [leaveOpen, setLeaveOpen] = useState(false);
+
+  const handleLeaveCreated = () => {
+    setLeaveOpen(false);
+    refetchLeaveBalance();
+    notify.success('Leave request submitted for approval');
+  };
 
   const openNoteDialog = (lineId: string, kind: NoteKind) => {
     const line = lines.find((l) => l.id === lineId);
@@ -1784,6 +1810,15 @@ const Timesheet = () => {
       icon: AssessmentIcon,
       color: '#0284c7',
       onClick: () => setShowDetailedTotals((v) => !v),
+    },
+    /* "Apply leaves": the pop-out Time-Off dialog (same one the Leave
+       Dashboard's button opens). Submitting closes it and drops the user
+       straight back on this entry form — no redirect needed. */
+    {
+      label: 'Apply leaves',
+      icon: EventBusyIcon,
+      color: '#16a34a',
+      onClick: () => setLeaveOpen(true),
     },
     {
       label: 'Manage favourites',
@@ -2530,6 +2565,15 @@ const Timesheet = () => {
           onSave={handleSaveAdvancedNotes}
         />
       )}
+
+      {/* ── Create Time-Off dialog (toolbar "Leave" — same modal as the
+          Leave Dashboard's "Apply Leave" button) ── */}
+      <CreateLeaveModal
+        open={leaveOpen}
+        onClose={() => setLeaveOpen(false)}
+        onSuccess={handleLeaveCreated}
+        leaveTypes={leaveTypes}
+      />
 
       {/* ── Attachments dialog (toolbar "Add attachment" / per-row paperclip) ── */}
       <TimesheetAttachmentDialog
