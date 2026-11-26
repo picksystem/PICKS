@@ -8,13 +8,19 @@ import {
   ListItemButton,
   ListItemText,
   Paper,
+  Typography,
 } from '@mui/material';
-import { Search as SearchIcon, Clear as ClearIcon } from '@mui/icons-material';
+import {
+  Search as SearchIcon,
+  Clear as ClearIcon,
+  Info as InfoIcon,
+  ErrorOutline as ErrorOutlineIcon,
+} from '@mui/icons-material';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import { Box, TextField } from '@serviceops/component';
 import { DatePickerField } from '../Configuration/shared/GenericPanel/components/DatePickerField/DatePickerField';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
-import { useSubmitLeaveRequestMutation } from '@serviceops/services';
+import { useGetLeaveBalanceQuery, useSubmitLeaveRequestMutation } from '@serviceops/services';
 import { ICreateLeaveRequestInput } from '@serviceops/interfaces';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import {
@@ -37,10 +43,83 @@ export const KNOWN_LEAVE_TYPES = [
   'Absent',
 ] as const;
 
+/**
+ * Per-type policy shown in the "Leave balance" panel: the allowed day count
+ * and the terms & conditions / notes specific to that leave type. Unknown
+ * types fall back to the generic note.
+ */
+const LEAVE_TYPE_POLICY: Record<string, { allowedDays: number; notes: string[] }> = {
+  'Privilege Leave': {
+    allowedDays: 18,
+    notes: [
+      'Privilege leave is the main annual leave entitlement.',
+      'Apply at least 30 days in advance for periods of 5 days or more.',
+      'Unspent balance rolls over to the next calendar year up to a 5-day cap.',
+      'Manager approval is required before the leave is confirmed.',
+    ],
+  },
+  /* "Vacation" maps to the privilege/annual leave entitlement */
+  Vacation: {
+    allowedDays: 18,
+    notes: [
+      'Vacation (annual leave) is your main time away from work.',
+      'Longer stretches (5+ days) need 30 days advance application.',
+      'Unused days carry over to the next year up to a 5-day cap.',
+    ],
+  },
+  'Casual Leave': {
+    allowedDays: 8,
+    notes: [
+      'Casual leave is for short, one-off absences.',
+      'Individual days do not need to be consecutive.',
+      'Balance does not roll over and expires at year end.',
+    ],
+  },
+  'Sick Leave': {
+    allowedDays: 7,
+    notes: [
+      'Medical leave covers illness or injury preventing you from working.',
+      'Absences of 3 days or more require a medical certificate on return.',
+      'Half-day sick entries are allowed when you report back the same day.',
+    ],
+  },
+  'Optional Holiday': {
+    allowedDays: 5,
+    notes: [
+      'Optional holidays are personal floating days to use as you wish.',
+      'They can be taken as full or half days in agreement with your manager.',
+      'Any unused days lapse at the end of the year.',
+    ],
+  },
+  'Paternity Leave': {
+    allowedDays: 10,
+    notes: [
+      'Paternity leave covers the birth or adoption of a child.',
+      'Apply within 30 days of the expected date; the start date must be within 6 months of it.',
+      'Pay continues at full rate for the first 5 days, 80% thereafter.',
+    ],
+  },
+};
+
+/**
+ * The leave a caller just submitted. Carried out of the dialog so callers
+ * can react to it — e.g. the Timesheet form adds a matching line to its
+ * table for the applied leave.
+ */
+export interface AppliedLeave {
+  leaveType: string;
+  /** inclusive, "YYYY-MM-DD" */
+  startDate: string;
+  /** inclusive, "YYYY-MM-DD" (equals startDate for a one-day leave) */
+  endDate: string;
+  days: number;
+  reason: string | null;
+}
+
 interface CreateLeaveModalProps {
   open: boolean;
   onClose: () => void;
-  onSuccess: () => void;
+  onSuccess: (leave: AppliedLeave) => void;
   /** Leave type labels taken from the user's balances (drives the type dropdown). */
   leaveTypes: string[];
 }
@@ -67,6 +146,24 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
   const allTypes = leaveTypes;
   const selected = leaveType || allTypes[0] || '';
 
+  /* Inclusive day count between the two selected dates (1 day when only the
+     start date is picked). */
+  const days =
+    startDate && endDate ? Math.max(1, dayjs(endDate).diff(dayjs(startDate), 'day') + 1) : 1;
+
+  /* ── "Leave balance" panel: the selected type's policy (allowed days +
+     type-specific terms/notes) and the balance math for the dates chosen ── */
+  const { data: balances = [] } = useGetLeaveBalanceQuery();
+  const balanceRow = balances.find((b) => b.leaveType === selected);
+  const allowedDays = LEAVE_TYPE_POLICY[selected]?.allowedDays ?? balanceRow?.total ?? 0;
+  const balanceBefore = balanceRow?.available ?? 0;
+  const enteredDays = selected && startDate ? days : 0;
+  const balanceAfter = balanceBefore - enteredDays;
+  const insufficient = enteredDays > 0 && balanceAfter < 0;
+  const policyNotes = LEAVE_TYPE_POLICY[selected]?.notes ?? [
+    'Contact your HR representative for the terms and conditions of this leave type.',
+  ];
+
   /* Reset the transient search state when the dialog opens, mirroring the
      currently selected type in the input. */
   useEffect(() => {
@@ -82,11 +179,6 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
     setEndDate('');
     setReason('');
   };
-
-  /* Inclusive day count between the two selected dates (1 day when only the
-     start date is picked). */
-  const days =
-    startDate && endDate ? Math.max(1, dayjs(endDate).diff(dayjs(startDate), 'day') + 1) : 1;
 
   const filteredTypes = typeInput.trim()
     ? allTypes.filter((t) => t.toLowerCase().includes(typeInput.trim().toLowerCase()))
@@ -119,8 +211,15 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
     };
     try {
       await submit(body).unwrap();
+      const applied: AppliedLeave = {
+        leaveType: selected,
+        startDate,
+        endDate: endDate || startDate,
+        days,
+        reason: reason.trim() || null,
+      };
       reset();
-      onSuccess();
+      onSuccess(applied);
     } catch {
       // API errors surface through the app-level notification handling.
     }
@@ -233,6 +332,236 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
           <DatePickerField label='End date (optional)' value={endDate} onChange={setEndDate} />
         </Box>
       </Box>
+
+      {/* ── Leave balance: the selected type's terms + the before / entered
+          / after math for the dates chosen ── */}
+      {selected && (
+        <Paper
+          variant='outlined'
+          sx={{
+            position: 'relative',
+            borderRadius: 1,
+            p: 1.5,
+            pl: 2,
+            bgcolor: '#fff',
+            border: '1px solid #e5e7eb',
+            '&::before': {
+              content: '""',
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 3,
+              borderRadius: '6px 0 0 6px',
+              backgroundColor: APPROVED_ESTIMATES_ACCENT,
+            },
+          }}
+        >
+          {/* header row: the type's title (with icon) on the left, its
+             "days allowed" pill on the right */}
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
+              flexWrap: 'wrap',
+              mb: 1.5,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+              <Box
+                sx={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: alpha(APPROVED_ESTIMATES_ACCENT, 0.1),
+                  flexShrink: 0,
+                }}
+              >
+                <EventBusyIcon sx={{ fontSize: 15, color: APPROVED_ESTIMATES_ACCENT }} />
+              </Box>
+              <Typography
+                sx={{
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  color: '#1e293b',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Leave balance — {selected}
+              </Typography>
+            </Box>
+            <Typography
+              sx={{
+                fontSize: '0.7rem',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                borderRadius: 999,
+                px: 1,
+                py: 0.25,
+                ...(allowedDays > 0
+                  ? {
+                      color: APPROVED_ESTIMATES_ACCENT,
+                      backgroundColor: alpha(APPROVED_ESTIMATES_ACCENT, 0.1),
+                    }
+                  : {
+                      color: '#64748b',
+                      backgroundColor: '#f1f5f9',
+                    }),
+              }}
+            >
+              {allowedDays} {allowedDays === 1 ? 'day' : 'days'} allowed
+            </Typography>
+          </Box>
+
+          {/* the three balance figures as stat tiles: white cards with a
+             bold value and a small unit; the "after" tile turns red when
+             the entered period overdraws the balance */}
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: 1,
+              mb: 1.5,
+            }}
+          >
+            {(
+              [
+                { label: 'Balance before Time-off', value: `${balanceBefore}`, unit: 'days' },
+                enteredDays
+                  ? { label: 'Time-Off entered', value: `${enteredDays}`, unit: 'days' }
+                  : { label: 'Time-Off entered', value: '—', unit: undefined },
+                enteredDays
+                  ? {
+                      label: 'Balance after Time-off',
+                      value: `${balanceAfter}`,
+                      unit: 'days',
+                      negative: balanceAfter < 0,
+                    }
+                  : { label: 'Balance after Time-off', value: '—', unit: undefined },
+              ] as { label: string; value: string; unit?: string; negative?: boolean }[]
+            ).map(({ label, value, unit, negative }) => (
+              <Box
+                key={label}
+                sx={{
+                  minWidth: 0,
+                  backgroundColor: negative ? 'rgba(211,47,41,0.06)' : '#f8fafc',
+                  border: `1px solid ${negative ? 'rgba(211,47,41,0.35)' : '#e5e7eb'}`,
+                  borderRadius: 1,
+                  px: 1.25,
+                  py: 1,
+                }}
+              >
+                <Typography
+                  sx={{
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                    color: 'text.secondary',
+                    lineHeight: 1.35,
+                    mb: 0.25,
+                  }}
+                >
+                  {label}
+                </Typography>
+                <Typography
+                  sx={{
+                    fontSize: '1.25rem',
+                    fontWeight: 800,
+                    color: negative ? 'error.main' : 'text.primary',
+                  }}
+                >
+                  {value}
+                  {unit && (
+                    <Typography
+                      component='span'
+                      sx={{
+                        fontSize: '0.68rem',
+                        fontWeight: 600,
+                        color: 'text.secondary',
+                        ml: 0.5,
+                      }}
+                    >
+                      {unit}
+                    </Typography>
+                  )}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+
+          {insufficient && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 0.75,
+                backgroundColor: 'rgba(211,47,41,0.07)',
+                border: '1px solid rgba(211,47,41,0.25)',
+                borderRadius: 1,
+                px: 1.25,
+                py: 0.75,
+                mb: 1.5,
+              }}
+            >
+              <ErrorOutlineIcon sx={{ fontSize: 16, color: 'error.main', mt: 0.1 }} />
+              <Typography sx={{ fontSize: '0.74rem', fontWeight: 600, color: 'error.main' }}>
+                Exceeds available balance by {Math.abs(balanceAfter)}{' '}
+                {Math.abs(balanceAfter) === 1 ? 'day' : 'days'} — manager approval will be required.
+              </Typography>
+            </Box>
+          )}
+
+          {/* terms & conditions: a nested card so they read as a distinct
+             section, not a loose list under the numbers */}
+          <Box
+            sx={{
+              backgroundColor: alpha(APPROVED_ESTIMATES_ACCENT, 0.04),
+              border: `1px solid ${alpha(APPROVED_ESTIMATES_ACCENT, 0.14)}`,
+              borderRadius: 1,
+              p: 1.5,
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.75 }}>
+              <InfoIcon sx={{ fontSize: 13, color: APPROVED_ESTIMATES_ACCENT }} />
+              <Typography
+                sx={{
+                  fontSize: '0.66rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.07em',
+                  textTransform: 'uppercase',
+                  color: APPROVED_ESTIMATES_ACCENT,
+                }}
+              >
+                Terms &amp; conditions for {selected}
+              </Typography>
+            </Box>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+              {policyNotes.map((note) => (
+                <Box key={note} sx={{ display: 'flex', gap: 0.75, alignItems: 'flex-start' }}>
+                  <Typography
+                    component='span'
+                    sx={{
+                      fontSize: '0.72rem',
+                      color: APPROVED_ESTIMATES_ACCENT,
+                      fontWeight: 700,
+                      lineHeight: 1.4,
+                    }}
+                  >
+                    &bull;
+                  </Typography>
+                  <Typography sx={{ fontSize: '0.75rem', color: '#475569', lineHeight: 1.4 }}>
+                    {note}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          </Box>
+        </Paper>
+      )}
 
       {/* Your wish / reason — the Configuration RichTextEditor */}
       <Box sx={{ borderRadius: 1 }}>

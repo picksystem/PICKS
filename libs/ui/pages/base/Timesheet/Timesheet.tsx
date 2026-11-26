@@ -85,7 +85,10 @@ import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/com
 import { useStyles } from './styles';
 import { useConfiguration } from '../Configuration/hooks/useConfiguration';
 import { TimesheetLine, DayEntry } from './types/timesheet.types';
-import CreateLeaveModal, { KNOWN_LEAVE_TYPES } from '../TimesheetDashboard/CreateLeaveModal';
+import CreateLeaveModal, {
+  AppliedLeave,
+  KNOWN_LEAVE_TYPES,
+} from '../TimesheetDashboard/CreateLeaveModal';
 
 export const theme_warning = '#ff9800';
 export const theme_success = '#008a00';
@@ -1294,6 +1297,11 @@ const Timesheet = () => {
      tag invalidation) must NOT clobber the user's unsaved edits.
      `sheet.weekStart !== weekStart` skips the stale sheet that briefly lingers
      while the new week is being fetched. */
+  /* Leave rows added from the Time-Off dialog while the page was showing a
+     different week — parked here and merged into the table when the target
+     week's sheet next seeds it (a plain setLines before the switch would be
+     clobbered by that reseed). */
+  const pendingLeaveLines = useRef<TimesheetLine[]>([]);
   const lastSyncedWeekStart = useRef<string | null>(null);
   const expectReseed = useRef(false);
   useEffect(() => {
@@ -1302,7 +1310,9 @@ const Timesheet = () => {
     lastSyncedWeekStart.current = sheet.weekStart;
     if (alreadySynced && !expectReseed.current) return;
     expectReseed.current = false;
-    setLines(sheet.lines.map(toLocalLine));
+    /* Carried-over leave rows land on the freshly seeded week's table. */
+    setLines([...sheet.lines.map(toLocalLine), ...pendingLeaveLines.current]);
+    pendingLeaveLines.current = [];
     setSelectedLineIds({});
     setWeekExternalNote(sheet.externalNote ?? '');
     setWeekInternalNote(sheet.internalNote ?? '');
@@ -1342,10 +1352,69 @@ const Timesheet = () => {
   /* "Leave" (toolbar) opens the shared Create Time-Off dialog */
   const [leaveOpen, setLeaveOpen] = useState(false);
 
-  const handleLeaveCreated = () => {
+  /* A leave applied from the Time-Off dialog becomes a row in the lines
+     table below: a non-billable line whose task carries the leave type and
+     whose day cells hold the standard 8h for every leave day of the
+     displayed week. When the leave falls in a different week, the page
+     moves to that week first so the hours land on the right days; the row
+     is parked in `pendingLeaveLines` and merged in by the reseed effect
+     once the new week's sheet arrives (a plain setLines there would be
+     clobbered by the reseed). */
+  const LEAVE_HOURS_PER_DAY = 8;
+  const handleLeaveCreated = (leave: AppliedLeave) => {
     setLeaveOpen(false);
     refetchLeaveBalance();
-    notify.success('Leave request submitted for approval');
+
+    /* ISO-only Monday math (no local-Date pitfalls) for the leave's week. */
+    const leaveAnchor = new Date(`${leave.startDate}T00:00Z`);
+    leaveAnchor.setUTCDate(leaveAnchor.getUTCDate() - ((leaveAnchor.getUTCDay() + 6) % 7));
+    const leaveWeekStart = `${leaveAnchor.getUTCFullYear()}-${String(
+      leaveAnchor.getUTCMonth() + 1,
+    ).padStart(2, '0')}-${String(leaveAnchor.getUTCDate()).padStart(2, '0')}`;
+    const inDisplayedWeek = leaveWeekStart === weekStart;
+
+    /* Full-day values for the leave days that fall inside the target week
+       (day keys line up mon…sun across any two weeks). Weekends are not
+       booked — leave hours land on working days only. */
+    const dayValues: Record<string, number> = {};
+    for (let i = 0; i < leave.days; i += 1) {
+      const iso = addDaysIso(leave.startDate, i);
+      const dayKey = DAY_KEY_MAP[new Date(iso).getUTCDay()];
+      if (dayKey !== 'sat' && dayKey !== 'sun') dayValues[dayKey] = LEAVE_HOURS_PER_DAY;
+    }
+
+    /* One compact external note recording what the row is for. */
+    const when =
+      leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} – ${leave.endDate}`;
+    const line: TimesheetLine = {
+      id: `line-leave-${Date.now()}`,
+      client: '',
+      project: '',
+      task: leave.leaveType,
+      externalNote: `Leave: ${leave.leaveType} (${when})`,
+      internalNote: leave.reason ?? '',
+      billable: false,
+      dayValues,
+      status: 'open',
+      liked: false,
+      favourited: false,
+    };
+
+    if (inDisplayedWeek) {
+      /* Background refetches of an already-seeded week skip the reseed, so a
+         locally added row is safe here. */
+      setLines((prev) => [...prev, line]);
+      notify.success(
+        `${leave.days} ${leave.days === 1 ? 'day' : 'days'} of ${leave.leaveType} added below`,
+      );
+    } else {
+      pendingLeaveLines.current = [...pendingLeaveLines.current, line];
+      setWeekStart(leaveWeekStart);
+      expectReseed.current = true;
+      notify.success(
+        `${leave.days} ${leave.days === 1 ? 'day' : 'days'} of ${leave.leaveType} added to the week of ${leaveWeekStart}`,
+      );
+    }
   };
 
   const openNoteDialog = (lineId: string, kind: NoteKind) => {
@@ -1691,14 +1760,16 @@ const Timesheet = () => {
 
   /* Holiday / leave hours, derived from the lines' task types (same rules
      the backend KPIs use — "Fixed holidays" → holidays, "Vacation" →
-     leaves). These update live as the user edits the grid. */
+     leaves). Rows added from the Time-Off dialog carry a "line-leave-"
+     id and count as leave hours too. These update live as the user edits
+     the grid. */
   const lineTotalHours = (line: TimesheetLine): number =>
     week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
   const holidayHours = lines
     .filter((l) => l.task === 'Fixed holidays')
     .reduce((sum, l) => sum + lineTotalHours(l), 0);
   const leaveHours = lines
-    .filter((l) => l.task === 'Vacation')
+    .filter((l) => l.task === 'Vacation' || l.id.startsWith('line-leave-'))
     .reduce((sum, l) => sum + lineTotalHours(l), 0);
 
   /* "Save" persists the whole week (all local edits) to the API — the sheet
