@@ -226,3 +226,15 @@ export const CALENDAR_LEGEND: { label: string; status: DayStatus; shape: 'line' 
   { label: 'PTO', status: 'pto', shape: 'square' },
   { label: 'Public Holiday', status: 'holiday', shape: 'square' },
 ];
+
+/** KPI strip ordering — the five statuses the calendar actually counts
+ * (rejected days are colourless and are NOT recorded entries, so they are
+ * deliberately excluded — the same reason CALENDAR_LEGEND omits them). */
+export const KPI_STATUSES: DayStatus[] = [
+  'draft',
+  'pending',
+  'approved',
+  'missed',
+  'pto',
+  'holiday',
+];

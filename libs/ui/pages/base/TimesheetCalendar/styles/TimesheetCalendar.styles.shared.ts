@@ -37,35 +37,81 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     },
   },
 
-  /* ── Search + Back row: the search field sits immediately before the
-     Back button, right-aligned under the page header ── */
-  searchRow: {
+  /* ── KPI strip: six stat cards above the calendar, reflowing to the
+     available width (auto-fit instead of a fixed 6-col grid) ── */
+  kpisGrid: {
+    display: 'grid' as const,
+    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+    gap: theme.spacing(1.5),
+    marginBottom: theme.spacing(1.5),
+  },
+
+  kpiCard: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 12,
+    padding: theme.spacing(1.5, 2),
+    position: 'relative' as const,
+    overflow: 'hidden' as const,
+  },
+
+  /* the 4px accent bar down the card's left edge — the page header's
+     accent-bar language, recoloured per status so the cards read the
+     same colour language as the grid cells */
+  kpiAccent: {
+    position: 'absolute' as const,
+    left: 0,
+    top: 0,
+    bottom: 0,
+    width: 4,
+  },
+
+  kpiHeader: {
     display: 'flex' as const,
     alignItems: 'center' as const,
+    gap: theme.spacing(0.75),
+    marginBottom: theme.spacing(0.25),
+  },
+
+  /* square swatch for the full-day tints; the thin line swatch reuses the
+     legend's, so the stat cards read the same colour language as the grid */
+  kpiSwatch: {
+    width: 14,
+    height: 14,
+    borderRadius: 3,
+    flexShrink: 0,
+    display: 'inline-block' as const,
+  },
+
+  kpiValue: {
+    fontWeight: 800,
+    fontSize: '1.35rem',
+    color: '#1e293b',
+    lineHeight: 1.2,
+  },
+
+  kpiLabel: {
+    fontSize: '0.74rem',
+    fontWeight: 600,
+    color: '#64748b',
+  },
+
+  /* ── Toolbar area: two-row layout. Row 1 — back button far right.
+     Row 2 — period stepper left, search + view tabs right. ── */
+  toolbarArea: {
+    marginBottom: theme.spacing(2),
+  },
+
+  toolbarTopRight: {
+    display: 'flex' as const,
     justifyContent: 'flex-end' as const,
-    flexWrap: 'wrap' as const,
-    gap: theme.spacing(1.5),
     marginBottom: theme.spacing(1),
   },
 
-  searchField: {
-    width: 320,
-    maxWidth: '100%' as const,
-    '& .MuiOutlinedInput-notchedOutline': {
-      borderColor: theme.palette.divider,
-    },
-    '& .MuiOutlinedInput-input': {
-      fontSize: '0.85rem',
-    },
-  },
-
-  /* ── Toolbar: view tabs + period stepper on the left, legend on the right ── */
-  toolbar: {
+  toolbarBottom: {
     display: 'flex' as const,
     alignItems: 'center' as const,
-    flexWrap: 'wrap' as const,
     gap: theme.spacing(1.5),
-    marginBottom: theme.spacing(2),
   },
 
   /* the Week / Month / Year segmented control */
@@ -115,14 +161,14 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     width: 28,
     height: 28,
     color: NAVY,
-    backgroundColor: '#fff',
-    border: `1px solid ${theme.palette.divider}`,
+    border: '1px solid #cbd5e1',
     borderRadius: '50%' as const,
     padding: 0,
     display: 'flex' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
-    '&:hover': { backgroundColor: '#f8fafc' },
+    transition: 'background-color 120ms ease, border-color 120ms ease',
+    '&:hover': { backgroundColor: '#f1f5f9', borderColor: '#94a3b8' },
   },
 
   legend: {
@@ -157,20 +203,16 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     display: 'inline-block' as const,
   },
 
-  /* ── Summary strip between the toolbar and the grid ── */
-  summaryRow: {
-    display: 'flex' as const,
-    alignItems: 'center' as const,
-    flexWrap: 'wrap' as const,
-    gap: theme.spacing(2),
-    marginBottom: theme.spacing(1.5),
-    fontSize: '0.78rem',
-    color: '#475569',
-  },
-
-  summaryValue: {
-    fontWeight: 700,
-    color: '#1e293b',
+  /* ── Calendar body: the active view sits inside a shared card shell —
+     same white card + 1px border + 12px radius the dashboard and other
+     base pages use. Only the year view needs it: its month blocks are
+     tinted panels, and the shell keeps the twelve of them framed. The
+     week and month views carry their own borders, so they stay flat. ── */
+  calendarCard: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 12,
+    padding: theme.spacing(2),
   },
 
   /* cells that don't match the active search get dimmed so the matches pop */
@@ -178,25 +220,31 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     opacity: 0.3,
   },
 
-  /* ── Year grid: twelve mini months, six across on wide screens ── */
+  /* ── Year grid: twelve mini months, four across on wide screens. Each
+     month block gets its own card so the twelve read as twelve distinct
+     months; on wide screens they sit on a white card shell behind them
+     (see `.calendarCard .yearGrid` below) so nested cards never show a
+     white-on-white seam. */
   yearGrid: {
     display: 'grid' as const,
-    gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
     gap: theme.spacing(1.5),
-    [theme.breakpoints.down('xl')]: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
     [theme.breakpoints.down('lg')]: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
     [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
     [theme.breakpoints.down('sm')]: { gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' },
   },
 
-  /* One month block — a bordered card with the month name centred on top */
+  /* One month block — white with a 1px border, sitting inside the year's
+     card shell. The border (not a tint) is what separates it from the
+     shell, and the day cells keep their own subtle tint against the white. */
   monthCard: {
     backgroundColor: '#ffffff',
     border: '1px solid #e5e7eb',
-    borderRadius: 6,
+    borderRadius: 8,
     padding: theme.spacing(1.25, 1, 1.5),
     minWidth: 0,
-    transition: 'opacity 120ms ease',
+    transition: 'opacity 120ms ease, box-shadow 120ms ease',
+    '&:hover': { boxShadow: '0 2px 8px rgba(30,42,94,0.08)' },
   },
 
   /* header row inside a card: the month name centred over its grid, as in
@@ -356,14 +404,10 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     borderRadius: 2,
   },
 
-  /* ── Month view: one full-width month with tracked times under each day ── */
-  monthWide: {
-    border: '1px solid #e5e7eb',
-    borderRadius: 8,
-    overflow: 'hidden' as const,
-    backgroundColor: '#fff',
-  },
-
+  /* ── Month view: one full-width month with tracked times under each day.
+     No border of its own — the shared card shell around it carries the
+     frame, so the navy header row just sits as a flat band in the card's
+     padding, flush above the day grid ── */
   monthWideWeekdayRow: {
     display: 'grid' as const,
     gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
@@ -383,11 +427,14 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     borderBottom: '1px solid #f1f5f9',
     padding: theme.spacing(0.75, 1),
     minHeight: 54,
+    flex: '1 1 0',
+    minWidth: 0,
     display: 'flex' as const,
     flexDirection: 'column' as const,
     gap: 3,
     cursor: 'pointer' as const,
     transition: 'background-color 120ms ease, opacity 120ms ease',
+    /* right border removed on every 7th cell (Saturday) — inside the row */
     '&:nth-child(7n)': { borderRight: 'none' },
     /* the last week has no bottom border — the container's does */
     '&:nth-last-child(-n+7)': { borderBottom: 'none' },

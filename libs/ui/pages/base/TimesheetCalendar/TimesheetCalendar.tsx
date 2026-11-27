@@ -1,23 +1,15 @@
 import { useMemo, useState } from 'react';
-import {
-  Box,
-  Typography,
-  IconButton,
-  PageHeader,
-  Tooltip,
-  Button,
-  TextField,
-} from '../../../components';
+import { Box, Typography, IconButton, PageHeader, Tooltip, Button } from '../../../components';
 import { Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
-import SearchIcon from '@mui/icons-material/Search';
 import { useNotification, useAppNavigation } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 /* The dashboard owns the timesheet status data and the month builders, so
    this page reuses them rather than keeping a second copy in sync. */
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
 import { useStyles } from './styles';
+import { SearchField } from '../Configuration/shared/SearchField';
 import {
   buildCalendarWideMonth,
   buildCalendarWeek,
@@ -25,6 +17,7 @@ import {
   CALENDAR_LEGEND,
   CALENDAR_VIEW_OPTIONS,
   FULL_DAY_STATUSES,
+  KPI_STATUSES,
   MONTH_NAMES,
   STATUS_COLORS,
   STATUS_LABELS,
@@ -33,10 +26,8 @@ import {
   filterMonthCells,
   matchesSearch,
 } from './data/calendarDetails.data';
+import { TODAY, isToday as isTodayFn } from './data/today';
 import { CalendarDetailViewMode, DayStatus, TimesheetDay } from './types/timesheetCalendar.types';
-
-/** Month the page opens on — today's cell gets the ring. */
-const TODAY = { year: 2026, monthIndex: 9, day: 20 };
 
 const TimesheetCalendar = () => {
   const { classes, cx } = useStyles();
@@ -81,8 +72,7 @@ const TimesheetCalendar = () => {
 
   const hasSearch = search.trim().length > 0;
 
-  const isToday = (y: number, m: number, d: number) =>
-    y === TODAY.year && m === TODAY.monthIndex && d === TODAY.day;
+  const isToday = isTodayFn;
 
   /* A day with an entry opens that day's timesheet; an empty day just reports
      its state, since there is nothing to open. Rejected leave counts as
@@ -129,88 +119,91 @@ const TimesheetCalendar = () => {
     setYear((y) => y + direction);
   };
 
-  /* ── Year view: twelve mini months ── */
+  /* ── Year view: twelve mini months, framed by the shared card shell ── */
   const renderYearView = () => (
-    <MuiBox className={classes.yearGrid}>
-      {months.map((month) => (
-        <MuiBox
-          key={month.monthIndex}
-          className={cx(
-            classes.monthCard,
-            hasSearch && filterMonthCells(month, search).length === 0 && classes.matchDim,
-          )}
-        >
-          <MuiBox className={classes.monthCardHeader}>
-            <Typography className={classes.monthCardTitle} title={month.label}>
-              {MONTH_NAMES[month.monthIndex]} {month.year}
-            </Typography>
-          </MuiBox>
+    <MuiBox className={classes.calendarCard}>
+      <MuiBox className={classes.yearGrid}>
+        {months.map((month) => (
+          <MuiBox
+            key={month.monthIndex}
+            className={cx(
+              classes.monthCard,
+              hasSearch && filterMonthCells(month, search).length === 0 && classes.matchDim,
+            )}
+          >
+            <MuiBox className={classes.monthCardHeader}>
+              <Typography className={classes.monthCardTitle} title={month.label}>
+                {MONTH_NAMES[month.monthIndex]} {month.year}
+              </Typography>
+            </MuiBox>
 
-          <MuiBox className={classes.weekdayRow}>
-            {WEEKDAY_INITIALS.map((wd) => (
-              <span key={wd} className={classes.weekdayCell}>
-                {wd}
-              </span>
-            ))}
-          </MuiBox>
+            <MuiBox className={classes.weekdayRow}>
+              {WEEKDAY_INITIALS.map((wd) => (
+                <span key={wd} className={classes.weekdayCell}>
+                  {wd}
+                </span>
+              ))}
+            </MuiBox>
 
-          <MuiBox className={classes.daysGrid}>
-            {Array.from({ length: month.cells.length }, (_, i) => {
-              const cell = month.cells[i];
-              if (!cell) {
+            <MuiBox className={classes.daysGrid}>
+              {Array.from({ length: month.cells.length }, (_, i) => {
+                const cell = month.cells[i];
+                if (!cell) {
+                  return (
+                    <MuiBox
+                      key={`pad-${month.monthIndex}-${i}`}
+                      className={cx(classes.dayCell, classes.dayCellEmpty)}
+                    />
+                  );
+                }
+                const today = isToday(cell.year, cell.monthIndex, cell.day);
+                const dimmed = hasSearch && !cellMatches(cell);
+                const line = statusLine(cell.status);
+                const fill = statusFill(cell.status);
+                const isEntry = cell.status !== 'none' && cell.status !== 'rejected';
                 return (
                   <MuiBox
-                    key={`pad-${month.monthIndex}-${i}`}
-                    className={cx(classes.dayCell, classes.dayCellEmpty)}
-                  />
-                );
-              }
-              const today = isToday(cell.year, cell.monthIndex, cell.day);
-              const dimmed = hasSearch && !cellMatches(cell);
-              const line = statusLine(cell.status);
-              const fill = statusFill(cell.status);
-              const isEntry = cell.status !== 'none' && cell.status !== 'rejected';
-              return (
-                <MuiBox
-                  key={`${cell.year}-${cell.monthIndex}-${cell.day}`}
-                  className={cx(
-                    classes.dayCell,
-                    today && classes.dayCellToday,
-                    dimmed && classes.matchDim,
-                  )}
-                  title={`${MONTH_NAMES[cell.monthIndex]} ${cell.day}, ${cell.year} — ${
-                    STATUS_LABELS[cell.status] ?? 'No Entry'
-                  }`}
-                  onClick={() => openDay(cell)}
-                  sx={{
-                    /* timesheet days: plain cell + the thick status line;
+                    key={`${cell.year}-${cell.monthIndex}-${cell.day}`}
+                    className={cx(
+                      classes.dayCell,
+                      today && classes.dayCellToday,
+                      dimmed && classes.matchDim,
+                    )}
+                    title={`${MONTH_NAMES[cell.monthIndex]} ${cell.day}, ${cell.year} — ${
+                      STATUS_LABELS[cell.status] ?? 'No Entry'
+                    }`}
+                    onClick={() => openDay(cell)}
+                    sx={{
+                      /* timesheet days: plain cell + the thick status line;
                        PTO / holiday: the full-day tint; nothing else: blank */
-                    ...(fill
-                      ? { backgroundColor: fill }
-                      : {
-                          backgroundColor: '#f8fafc',
-                          ...(line ? { borderBottom: `4px solid ${line}` } : null),
-                        }),
-                    color: isEntry ? '#1e293b' : '#94a3b8',
-                    fontWeight: isEntry ? 700 : 400,
-                  }}
-                >
-                  {cell.day}
-                </MuiBox>
-              );
-            })}
+                      ...(fill
+                        ? { backgroundColor: fill }
+                        : {
+                            backgroundColor: '#f8fafc',
+                            ...(line ? { borderBottom: `4px solid ${line}` } : null),
+                          }),
+                      color: isEntry ? '#1e293b' : '#94a3b8',
+                      fontWeight: isEntry ? 700 : 400,
+                    }}
+                  >
+                    {cell.day}
+                  </MuiBox>
+                );
+              })}
+            </MuiBox>
           </MuiBox>
-        </MuiBox>
-      ))}
+        ))}
+      </MuiBox>
     </MuiBox>
   );
 
   /* Days currently visible under the active search. */
   const cellMatches = (cell: TimesheetDay): boolean => !hasSearch || matchesSearch(cell, search);
 
-  /* ── Month view: one wide month, tracked time under each day ── */
+  /* ── Month view: one wide month, tracked time under each day, framed by
+     the shared card shell ── */
   const renderMonthView = () => (
-    <MuiBox className={classes.monthWide}>
+    <MuiBox className={classes.calendarCard}>
       <MuiBox className={classes.monthWideWeekdayRow}>
         {WEEKDAY_NAMES.map((wd) => (
           <MuiBox key={wd} className={classes.monthWideWeekday}>
@@ -277,59 +270,62 @@ const TimesheetCalendar = () => {
     </MuiBox>
   );
 
-  /* ── Week view: seven day cards for the focused week ── */
+  /* ── Week view: seven day cards for the focused week, framed by the
+     shared card shell ── */
   const renderWeekView = () => (
-    <MuiBox className={classes.weekGrid}>
-      {weekDays.map((d, idx) => {
-        const line = statusLine(d.status);
-        const fill = statusFill(d.status);
-        const dimmed = hasSearch && !cellMatches(d);
-        return (
-          <MuiBox
-            key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
-            className={cx(classes.weekDayCard, dimmed && classes.matchDim)}
-            onClick={() => openDay(d)}
-            sx={fill ? { backgroundColor: fill } : null}
-          >
-            <MuiBox className={classes.weekDayHeader}>
-              <Typography className={classes.weekDayName}>{WEEKDAY_NAMES[idx]}</Typography>
-              <Typography
-                className={cx(classes.weekDayNumber, !d.inMonth && classes.weekDayNumberOutside)}
-              >
-                {d.day}
-              </Typography>
-              <Typography className={classes.weekDayMonth}>
-                {MONTH_NAMES[d.monthIndex].slice(0, 3)}
-              </Typography>
-            </MuiBox>
-            <MuiBox className={classes.weekTimes}>
-              {d.times && d.times.length > 0 ? (
-                d.times.map((t, i) => (
-                  <span key={i} className={classes.weekTimeChip}>
-                    {t}
-                  </span>
-                ))
-              ) : (
-                <Typography className={classes.weekEmpty}>
-                  {d.status === 'holiday'
-                    ? 'Public Holiday'
-                    : d.status === 'pto'
-                      ? 'PTO'
-                      : d.status === 'rejected'
-                        ? 'Rejected — refill entry'
-                        : 'No entry'}
+    <MuiBox className={classes.calendarCard}>
+      <MuiBox className={classes.weekGrid}>
+        {weekDays.map((d, idx) => {
+          const line = statusLine(d.status);
+          const fill = statusFill(d.status);
+          const dimmed = hasSearch && !cellMatches(d);
+          return (
+            <MuiBox
+              key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
+              className={cx(classes.weekDayCard, dimmed && classes.matchDim)}
+              onClick={() => openDay(d)}
+              sx={fill ? { backgroundColor: fill } : null}
+            >
+              <MuiBox className={classes.weekDayHeader}>
+                <Typography className={classes.weekDayName}>{WEEKDAY_NAMES[idx]}</Typography>
+                <Typography
+                  className={cx(classes.weekDayNumber, !d.inMonth && classes.weekDayNumberOutside)}
+                >
+                  {d.day}
                 </Typography>
-              )}
-            </MuiBox>
-            {/* the status line under the card — drawn only on timesheet
+                <Typography className={classes.weekDayMonth}>
+                  {MONTH_NAMES[d.monthIndex].slice(0, 3)}
+                </Typography>
+              </MuiBox>
+              <MuiBox className={classes.weekTimes}>
+                {d.times && d.times.length > 0 ? (
+                  d.times.map((t, i) => (
+                    <span key={i} className={classes.weekTimeChip}>
+                      {t}
+                    </span>
+                  ))
+                ) : (
+                  <Typography className={classes.weekEmpty}>
+                    {d.status === 'holiday'
+                      ? 'Public Holiday'
+                      : d.status === 'pto'
+                        ? 'PTO'
+                        : d.status === 'rejected'
+                          ? 'Rejected — refill entry'
+                          : 'No entry'}
+                  </Typography>
+                )}
+              </MuiBox>
+              {/* the status line under the card — drawn only on timesheet
                days; full-day states rely on the fill, colourless ones on
                nothing */}
-            {line && (
-              <MuiBox className={classes.weekStatusRule} style={{ backgroundColor: line }} />
-            )}
-          </MuiBox>
-        );
-      })}
+              {line && (
+                <MuiBox className={classes.weekStatusRule} style={{ backgroundColor: line }} />
+              )}
+            </MuiBox>
+          );
+        })}
+      </MuiBox>
     </MuiBox>
   );
 
@@ -355,106 +351,119 @@ const TimesheetCalendar = () => {
         className={classes.pageHeader}
       />
 
-      {/* Search first, then Back — right-aligned under the page header */}
-      <MuiBox className={classes.searchRow}>
-        <TextField
-          className={classes.searchField}
-          size='small'
-          placeholder='Search day, month or status (e.g. "20", "October", "Draft")'
-          icon={<SearchIcon sx={{ fontSize: 18 }} />}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          aria-label='Search the calendar'
-        />
-        <Button
-          size='small'
-          variant='outlined'
-          startIcon={<NavigateBeforeIcon sx={{ fontSize: 16 }} />}
-          label='Back'
-          onClick={() => navigateToPath(BasePath.TIMESHEET)}
-        />
-      </MuiBox>
-
-      <MuiBox className={classes.toolbar}>
-        {/* view switcher: Week / Month / Year */}
-        <MuiBox className={classes.viewTabs} role='tablist' aria-label='Calendar view'>
-          {CALENDAR_VIEW_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              role='tab'
-              aria-selected={view === opt.value}
-              className={cx(classes.viewTab, view === opt.value && classes.viewTabActive)}
-              onClick={() => setView(opt.value)}
-            >
-              {opt.label}
-            </button>
-          ))}
+      {/* ── Toolbar area: two rows — back button top-right, then the
+           period stepper (left) + search + view tabs (right) ── */}
+      <MuiBox className={classes.toolbarArea}>
+        {/* back button, top-right only */}
+        <MuiBox className={classes.toolbarTopRight}>
+          <Button
+            size='small'
+            variant='outlined'
+            startIcon={<NavigateBeforeIcon sx={{ fontSize: 16 }} />}
+            label='Back'
+            onClick={() => navigateToPath(BasePath.TIMESHEET)}
+          />
         </MuiBox>
 
-        {/* the stepper unit follows the active view: week, month or year */}
-        <MuiBox className={classes.periodStepper}>
-          <Tooltip title={`Previous ${view}`} arrow>
-            <IconButton
-              className={classes.navButton}
-              aria-label={`Previous ${view}`}
-              onClick={() => stepPeriod(-1)}
-            >
-              <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
-          <Typography className={classes.periodLabel}>{periodLabel}</Typography>
-          <Tooltip title={`Next ${view}`} arrow>
-            <IconButton
-              className={classes.navButton}
-              aria-label={`Next ${view}`}
-              onClick={() => stepPeriod(1)}
-            >
-              <NavigateNextIcon sx={{ fontSize: 18 }} />
-            </IconButton>
-          </Tooltip>
-        </MuiBox>
+        <MuiBox className={classes.toolbarBottom}>
+          {/* period stepper on the left */}
+          <MuiBox className={classes.periodStepper}>
+            <Tooltip title={`Previous ${view}`} arrow>
+              <IconButton
+                className={classes.navButton}
+                aria-label={`Previous ${view}`}
+                onClick={() => stepPeriod(-1)}
+              >
+                <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Tooltip>
+            <Typography className={classes.periodLabel}>{periodLabel}</Typography>
+            <Tooltip title={`Next ${view}`} arrow>
+              <IconButton
+                className={classes.navButton}
+                aria-label={`Next ${view}`}
+                onClick={() => stepPeriod(1)}
+              >
+                <NavigateNextIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </Tooltip>
+          </MuiBox>
 
-        <MuiBox className={classes.legend}>
-          {CALENDAR_LEGEND.map(({ label, status, shape }) => (
-            <span key={label} className={classes.legendItem}>
-              {shape === 'line' ? (
-                <span
-                  className={classes.legendLine}
-                  style={{ backgroundColor: STATUS_COLORS[status] }}
-                />
-              ) : (
-                <span
-                  className={classes.legendSwatch}
-                  style={{ backgroundColor: STATUS_COLORS[status] }}
-                />
-              )}
-              {label}
-            </span>
-          ))}
+          {/* spacer pushes the right group to the far edge */}
+          <MuiBox sx={{ flex: 1 }} />
+
+          {/* search + view tabs grouped on the right */}
+          <MuiBox sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder='Search day, month or status'
+            />
+            <MuiBox className={classes.viewTabs} role='tablist' aria-label='Calendar view'>
+              {CALENDAR_VIEW_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  role='tab'
+                  aria-selected={view === opt.value}
+                  className={cx(classes.viewTab, view === opt.value && classes.viewTabActive)}
+                  onClick={() => setView(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </MuiBox>
+          </MuiBox>
         </MuiBox>
       </MuiBox>
 
-      <MuiBox className={classes.summaryRow}>
-        <span>
-          <span className={classes.summaryValue}>{yearTotals.entries}</span> entries recorded in{' '}
-          {year}
-        </span>
-        {Object.entries(yearTotals.totals)
-          .sort((a, b) => b[1] - a[1])
-          .map(([status, count]) => (
-            <span key={status}>
+      {/* ── KPI strip: the year roll-up as stat cards. Each card carries a
+          4px accent bar down its left edge, tinted with the status colour
+          (the "Entries" total reads navy) — the page header's accent-bar
+          language, so the cards read the same colour system as the grid.
+          Timesheet statuses also show the thin line swatch; the full-day
+          tints and the colourless rejected count show the square swatch. ── */}
+      <MuiBox className={classes.kpisGrid}>
+        <MuiBox className={classes.kpiCard}>
+          <span
+            className={classes.kpiAccent}
+            style={{ backgroundColor: '#1e2a5e' }}
+            aria-hidden='true'
+          />
+          <MuiBox className={classes.kpiHeader}>
+            <Typography className={classes.kpiLabel}>Entries in {year}</Typography>
+          </MuiBox>
+          <Typography className={classes.kpiValue}>{yearTotals.entries}</Typography>
+        </MuiBox>
+        {KPI_STATUSES.map((status) => {
+          const count = yearTotals.totals[status] ?? 0;
+          /* timesheet statuses use the thin line swatch; the full-day tints
+             (PTO, public holiday) use the square swatch */
+          const square = Boolean(FULL_DAY_STATUSES[status]);
+          return (
+            <MuiBox key={status} className={classes.kpiCard}>
               <span
-                className={classes.legendSwatch}
-                style={{
-                  backgroundColor: `${STATUS_COLORS[status as DayStatus]}59`,
-                  marginRight: 6,
-                  verticalAlign: 'middle',
-                }}
+                className={classes.kpiAccent}
+                style={{ backgroundColor: STATUS_COLORS[status] }}
+                aria-hidden='true'
               />
-              {STATUS_LABELS[status as DayStatus] ?? status}:{' '}
-              <span className={classes.summaryValue}>{count}</span>
-            </span>
-          ))}
+              <MuiBox className={classes.kpiHeader}>
+                {square ? (
+                  <span
+                    className={classes.kpiSwatch}
+                    style={{ backgroundColor: STATUS_COLORS[status] }}
+                  />
+                ) : (
+                  <span
+                    className={classes.legendLine}
+                    style={{ backgroundColor: STATUS_COLORS[status] }}
+                  />
+                )}
+                <Typography className={classes.kpiLabel}>{STATUS_LABELS[status]}</Typography>
+              </MuiBox>
+              <Typography className={classes.kpiValue}>{count}</Typography>
+            </MuiBox>
+          );
+        })}
       </MuiBox>
 
       {view === 'week' ? renderWeekView() : view === 'month' ? renderMonthView() : renderYearView()}
