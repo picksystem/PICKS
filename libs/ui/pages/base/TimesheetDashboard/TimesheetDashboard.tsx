@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Box, Typography, IconButton, PageHeader, Tooltip } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
@@ -24,6 +24,8 @@ import {
   MONTH_NAMES,
   STATUS_BY_MONTH,
 } from './data/timesheetDashboard.data';
+import { useLazyGetTimesheetQuery } from '@serviceops/services';
+import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -65,7 +67,85 @@ const TimesheetDashboard = () => {
   const { BasePath, UserPath } = constants;
   const appRole = useAppRole();
   const submitPath = BasePath.TIMESHEET_SUBMIT || BasePath.TIMESHEET;
-  /* Shared Approvals page — one route per approval type, deep-linked via ?type= */
+
+  const [viewDate, setViewDate] = useState<ViewDate>(DEFAULT_VIEW_DATE);
+
+  const [triggerGetTimesheet] = useLazyGetTimesheetQuery();
+
+  /* per-day hours keyed by "YYYY-MM-DD" — populated from the API.
+     Days with no hours render with no time labels (empty by default). */
+  const [dayHours, setDayHours] = useState<Record<string, string[]>>({});
+
+  /* Fetch every week that touches the displayed month so the calendar shows
+     real hours when the API has data. Runs once per month change. */
+  useEffect(() => {
+    const { year } = viewDate;
+    const { monthIndex } = viewDate;
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+    const firstDay = new Date(year, monthIndex, 1);
+    const startWeekday = firstDay.getDay(); // 0=Sun
+    /* Sunday of the week containing the 1st — covers the previous-month tail */
+    const calendarStart = new Date(year, monthIndex, 1 - startWeekday);
+    const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
+    const seen = new Set<string>();
+    const fetchPromises: Promise<void>[] = [];
+
+    for (let i = 0; i < totalCells; i++) {
+      const d = new Date(calendarStart);
+      d.setDate(d.getDate() + i);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const weekStart = `${y}-${m}-${dd}`;
+      if (seen.has(weekStart)) continue;
+      seen.add(weekStart);
+      fetchPromises.push(
+        triggerGetTimesheet({ weekStart })
+          .unwrap()
+          .then((sheet: { lines?: ITimesheetLine[] }) => {
+            if (!sheet.lines || sheet.lines.length === 0) return;
+            const hoursMap: Record<string, number> = {};
+            for (const line of sheet.lines) {
+              const DAY_KEYS: ITimesheetDayKey[] = [
+                'monday',
+                'tuesday',
+                'wednesday',
+                'thursday',
+                'friday',
+                'saturday',
+                'sunday',
+              ];
+              for (let di = 0; di < DAY_KEYS.length; di++) {
+                const h = line.dayValues[DAY_KEYS[di]];
+                if (h && h > 0) {
+                  const dayDate = new Date(weekStart);
+                  dayDate.setDate(dayDate.getDate() + di);
+                  const dy = dayDate.getFullYear();
+                  const dm = String(dayDate.getMonth() + 1).padStart(2, '0');
+                  const ddd = String(dayDate.getDate()).padStart(2, '0');
+                  const key = `${dy}-${dm}-${ddd}`;
+                  hoursMap[key] = (hoursMap[key] || 0) + h;
+                }
+              }
+            }
+            setDayHours((prev) => {
+              const next = { ...prev };
+              for (const [key, total] of Object.entries(hoursMap)) {
+                next[key] = [`${total.toFixed(2)}h`];
+              }
+              return next;
+            });
+          })
+          .catch(() => {
+            /* leave hours empty on error */
+          }),
+      );
+    }
+    return () => {
+      // no cleanup needed — RTK Query handles dedup
+    };
+  }, [viewDate.year, viewDate.monthIndex, triggerGetTimesheet]);
+
   const approvalsBase =
     appRole === 'user' ? UserPath.TIMESHEET_APPROVALS : BasePath.TIMESHEET_APPROVALS;
   const openApprovalTab = (type?: string) =>
@@ -77,8 +157,6 @@ const TimesheetDashboard = () => {
     open: false,
     side: 'left',
   });
-
-  const [viewDate, setViewDate] = useState<ViewDate>(DEFAULT_VIEW_DATE);
 
   const monthDays = useMemo(
     () => buildMonthDays(viewDate.year, viewDate.monthIndex, STATUS_BY_MONTH),
@@ -126,6 +204,13 @@ const TimesheetDashboard = () => {
   const isToday = (d: TimesheetDay) =>
     d.inMonth && d.day === 20 && d.monthIndex === DEFAULT_VIEW_DATE.monthIndex;
 
+  /* Hours come from the API (dayHours keyed by "YYYY-MM-DD").
+     Days with no API hours render with no time labels. */
+  const getDayTimes = (d: TimesheetDay): string[] => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return dayHours[key] || [];
+  };
+
   /* ── Month view ── */
   const renderDayCell = (d: TimesheetDay, idx: number) => {
     const isOutside = !d.inMonth;
@@ -146,6 +231,7 @@ const TimesheetDashboard = () => {
        today highlight and everything else keep the plain cell look. */
     const fullDay = FULL_DAY_STATUSES[d.status];
     const bgClass = isToday(d) ? classes.todayBg : '';
+    const dayTimes = getDayTimes(d);
 
     return (
       <MuiBox
@@ -168,9 +254,9 @@ const TimesheetDashboard = () => {
           {d.day}
         </Typography>
 
-        {d.times && d.times.length > 0 && !isOutside && (
+        {dayTimes.length > 0 && !isOutside && (
           <MuiBox className={classes.dayTimes}>
-            {d.times.map((t, i) => (
+            {dayTimes.map((t, i) => (
               <Typography key={i} className={classes.dayTime}>
                 {t}
               </Typography>
@@ -272,13 +358,17 @@ const TimesheetDashboard = () => {
                 spacing={1.5}
                 alignItems='center'
               >
-                <IconButton className={classes.navButton} onClick={() => stepPeriod(-1)}>
-                  <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-                </IconButton>
+                <Tooltip title='Previous month' arrow>
+                  <IconButton className={classes.navButton} onClick={() => stepPeriod(-1)}>
+                    <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Tooltip>
                 <Typography className={classes.monthLabel}>{periodLabel}</Typography>
-                <IconButton className={classes.navButton} onClick={() => stepPeriod(1)}>
-                  <NavigateNextIcon sx={{ fontSize: 18 }} />
-                </IconButton>
+                <Tooltip title='Next month' arrow>
+                  <IconButton className={classes.navButton} onClick={() => stepPeriod(1)}>
+                    <NavigateNextIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Tooltip>
               </Stack>
             </MuiBox>
 

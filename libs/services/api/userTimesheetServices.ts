@@ -103,6 +103,7 @@ export const timesheetApi = baseApi.injectEndpoints({
 
 export const {
   useGetTimesheetQuery,
+  useLazyGetTimesheetQuery,
   useSaveTimesheetMutation,
   useSubmitTimesheetMutation,
   useCreateTimesheetLineMutation,

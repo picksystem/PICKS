@@ -98,10 +98,12 @@ export const statusFor = (
  *   full-day (no hours), and a rejected leave application drops back to
  *   the empty state — the user must re-fill and re-submit before hours
  *   show again. */
-export const timesFor = (status: DayStatus): string[] | undefined =>
-  status === 'draft' || status === 'pending' || status === 'approved' || status === 'missed'
-    ? ['08:00']
-    : undefined;
+export const timesFor = (status: DayStatus): string[] => {
+  if (status !== 'draft' && status !== 'pending' && status !== 'approved' && status !== 'missed') {
+    return [];
+  }
+  return [];
+};
 
 /** Build a month grid (Sunday-first). `monthIndex` is 0-based. */
 export const buildMonthDays = (
