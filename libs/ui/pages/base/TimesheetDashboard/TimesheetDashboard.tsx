@@ -321,7 +321,7 @@ const TimesheetDashboard = () => {
               { label: 'Public Holiday', color: STATUS_COLORS.holiday },
             ].map(({ label, color }) => (
               <MuiBox key={label} className={classes.legendItem}>
-                <span className={classes.legendSwatch} style={{ backgroundColor: color }} />
+                <span className={classes.legendLine} style={{ backgroundColor: color }} />
                 {label}
               </MuiBox>
             ))}

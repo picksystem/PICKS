@@ -420,8 +420,7 @@ const TimesheetCalendar = () => {
           4px accent bar down its left edge, tinted with the status colour
           (the "Entries" total reads navy) — the page header's accent-bar
           language, so the cards read the same colour system as the grid.
-          Timesheet statuses also show the thin line swatch; the full-day
-          tints and the colourless rejected count show the square swatch. ── */}
+          All statuses use the thin line swatch for consistency. ── */}
       <MuiBox className={classes.kpisGrid}>
         <MuiBox className={classes.kpiCard}>
           <span
@@ -436,9 +435,6 @@ const TimesheetCalendar = () => {
         </MuiBox>
         {KPI_STATUSES.map((status) => {
           const count = yearTotals.totals[status] ?? 0;
-          /* timesheet statuses use the thin line swatch; the full-day tints
-             (PTO, public holiday) use the square swatch */
-          const square = Boolean(FULL_DAY_STATUSES[status]);
           return (
             <MuiBox key={status} className={classes.kpiCard}>
               <span
@@ -447,17 +443,10 @@ const TimesheetCalendar = () => {
                 aria-hidden='true'
               />
               <MuiBox className={classes.kpiHeader}>
-                {square ? (
-                  <span
-                    className={classes.kpiSwatch}
-                    style={{ backgroundColor: STATUS_COLORS[status] }}
-                  />
-                ) : (
-                  <span
-                    className={classes.legendLine}
-                    style={{ backgroundColor: STATUS_COLORS[status] }}
-                  />
-                )}
+                <span
+                  className={classes.legendLine}
+                  style={{ backgroundColor: STATUS_COLORS[status] }}
+                />
                 <Typography className={classes.kpiLabel}>{STATUS_LABELS[status]}</Typography>
               </MuiBox>
               <Typography className={classes.kpiValue}>{count}</Typography>

@@ -73,16 +73,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     marginBottom: theme.spacing(0.25),
   },
 
-  /* square swatch for the full-day tints; the thin line swatch reuses the
-     legend's, so the stat cards read the same colour language as the grid */
-  kpiSwatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 3,
-    flexShrink: 0,
-    display: 'inline-block' as const,
-  },
-
   kpiValue: {
     fontWeight: 800,
     fontSize: '1.35rem',
