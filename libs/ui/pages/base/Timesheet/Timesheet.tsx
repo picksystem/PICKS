@@ -1882,9 +1882,11 @@ const Timesheet = () => {
     const billableRatio =
       grand.all > 0 ? `${Math.round((grand.billable / grand.all) * 100)}%` : '—';
 
-    /* Build a set of dayKeys whose total is at or above 24h — drives the red
+    /* Build a set of dayKeys whose total exceeds 24h — drives the red
        error border on the offending day-cell inputs. */
-    const limitExceeded = new Set(perDay.filter((d) => d.all >= 24).map((_, i) => week[i]?.key));
+    const limitExceeded = new Set(
+      perDay.filter((d) => d.all > 24).map((_, i) => week[i]?.key),
+    );
 
     return { perDay, grand, billableRatio, limitExceeded };
   }, [lines, week]);
@@ -2544,7 +2546,7 @@ const Timesheet = () => {
                             variant='body2'
                             sx={{
                               fontWeight: 700,
-                              color: d.all >= 24 ? '#ef4444' : undefined,
+                              color: d.all > 24 ? '#ef4444' : undefined,
                             }}
                           >
                             {formatDayHours(d.all)}
