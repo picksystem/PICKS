@@ -1000,15 +1000,19 @@ const DayCellField = ({
 
   const handleChange = (raw: string) => {
     setEditing(true);
-    setDraft(raw);
     let next: number;
     if (raw.includes(':')) {
       const [h, m] = raw.split(':');
-      next = Number(h) + Number(m || 0) / 60;
+      const hours = Number(h);
+      const mins = Number(m || 0);
+      if (hours > 24 || (hours === 24 && mins > 0) || mins >= 60) return;
+      next = hours + mins / 60;
     } else {
       const cleaned = raw.replace(/[^0-9.]/g, '');
       next = cleaned === '' ? 0 : Number(cleaned);
+      if (next > 24) return;
     }
+    setDraft(raw);
     onChange(Number.isFinite(next) ? next : 0);
   };
 
@@ -1606,17 +1610,11 @@ const Timesheet = () => {
   };
 
   const updateDayValue = (id: string, dayKey: string, value: number) => {
-    setLines((prev) => {
-      /* Clamp to 24-hour daily limit across all lines. */
-      const otherLinesTotal = prev.reduce(
-        (sum, l) => sum + (l.id === id ? 0 : (l.dayValues[dayKey] ?? 0)),
-        0,
-      );
-      const clamped = Math.min(value, Math.max(0, 24 - otherLinesTotal));
-      return prev.map((line) =>
-        line.id === id ? { ...line, dayValues: { ...line.dayValues, [dayKey]: clamped } } : line,
-      );
-    });
+    setLines((prev) =>
+      prev.map((line) =>
+        line.id === id ? { ...line, dayValues: { ...line.dayValues, [dayKey]: value } } : line,
+      ),
+    );
   };
 
   /* "New line": add a blank scratch row to the table (the server requires
@@ -1883,10 +1881,10 @@ const Timesheet = () => {
       grand.all > 0 ? `${Math.round((grand.billable / grand.all) * 100)}%` : '—';
 
     /* Build a set of dayKeys whose total exceeds 24h — drives the red
-       error border on the offending day-cell inputs. */
-    const limitExceeded = new Set(
-      perDay.filter((d) => d.all > 24).map((_, i) => week[i]?.key),
-    );
+       error border on the offending day-cell inputs. Uses week's indices
+       so the mapping stays correct after filtering. */
+    const limitExceeded = new Set<string>();
+    week.forEach((d, i) => { if (perDay[i].all > 24) limitExceeded.add(d.key); });
 
     return { perDay, grand, billableRatio, limitExceeded };
   }, [lines, week]);
@@ -2017,7 +2015,7 @@ const Timesheet = () => {
       onClick: () => setAdvancedNotesOpen(true),
     },
     {
-      label: 'Show detailed totals',
+      label: showDetailedTotals ? 'Hide detailed totals' : 'Show detailed totals',
       icon: AssessmentIcon,
       color: '#0284c7',
       onClick: () => setShowDetailedTotals((v) => !v),
