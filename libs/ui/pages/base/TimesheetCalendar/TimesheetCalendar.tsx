@@ -86,14 +86,20 @@ const TimesheetCalendar = () => {
       );
       return;
     }
-    /* Navigate to the submit page with the Monday of the clicked day's week
-       so the form opens on the correct week. */
+    /* Navigate to the submit page with both the Sunday (for display,
+       matching the calendar row) and the Monday (for the API). */
     const dt = new Date(d.year, d.monthIndex, d.day);
     const jsDay = dt.getDay();
-    const diff = jsDay === 0 ? -6 : 1 - jsDay;
-    dt.setDate(dt.getDate() + diff);
-    const weekStart = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
+    const diff = jsDay === 0 ? 0 : -jsDay; // shift to Sunday
+    const displayDate = new Date(dt);
+    displayDate.setDate(displayDate.getDate() + diff);
+    const displayStart = `${displayDate.getFullYear()}-${String(displayDate.getMonth() + 1).padStart(2, '0')}-${String(displayDate.getDate()).padStart(2, '0')}`;
+    const mondayDate = new Date(displayDate);
+    mondayDate.setDate(mondayDate.getDate() + 1);
+    const weekStart = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
+    navigateToPath(
+      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}&displayStart=${displayStart}`,
+    );
   };
 
   /* The colour rule shared with the dashboard card: timesheet days draw the

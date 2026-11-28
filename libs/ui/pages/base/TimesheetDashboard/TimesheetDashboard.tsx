@@ -219,33 +219,47 @@ const TimesheetDashboard = () => {
 
   const closeDayMenu = () => setMenu((m) => ({ ...m, open: false, anchorEl: null }));
 
-  /* Compute the Monday (ISO start) of the week containing the given date. */
-  const mondayOfWeek = (d: Date): string => {
+  /* Compute the Sunday (calendar week start) of the week containing the
+     given date. The calendar is Sunday-first, so this matches exactly
+     what the user sees in the row. */
+  const sundayOfWeek = (d: Date): string => {
     const jsDay = d.getDay();
-    const diff = jsDay === 0 ? -6 : 1 - jsDay;
+    const diff = jsDay === 0 ? 0 : -jsDay; // shift back to Sunday
     d.setDate(d.getDate() + diff);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  /* Check if a week's Monday is before the system start date (Oct 2026). */
+  /* Check if a week's Sunday is before the system start date (Oct 2026). */
   const isWeekBeforeMin = (week: TimesheetDay[]): boolean => {
     if (!week || week.length === 0) return true;
-    const mondayStr = mondayOfWeek(new Date(week[0].year, week[0].monthIndex, week[0].day));
-    return mondayStr < MIN_DATE_STR;
+    const sundayStr = sundayOfWeek(new Date(week[0].year, week[0].monthIndex, week[0].day));
+    return sundayStr < MIN_DATE_STR;
   };
 
   const handleEditView = () => {
     closeDayMenu();
-    /* Navigate to the submit page with the week's Monday so the form opens
-       on the exact week the user clicked. */
-    let weekStart: string;
+    /* Pass both the calendar row's Sunday (for display) and the Monday
+       (for the API which uses ISO Monday-start weeks). */
+    let sunday: string, monday: string;
     if (menu.week && menu.week.length > 0) {
       const clicked = menu.week.find((d) => d.day === menu.day) || menu.week[0];
-      weekStart = mondayOfWeek(new Date(clicked.year, clicked.monthIndex, clicked.day));
+      const clickedDate = new Date(clicked.year, clicked.monthIndex, clicked.day);
+      sunday = sundayOfWeek(clickedDate);
+      const mondayDate = new Date(clickedDate);
+      mondayDate.setDate(
+        mondayDate.getDate() + (mondayDate.getDay() === 0 ? 1 : 1 - mondayDate.getDay()),
+      );
+      monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
     } else {
-      weekStart = mondayOfWeek(new Date());
+      const today = new Date();
+      sunday = sundayOfWeek(today);
+      const mondayDate = new Date(today);
+      mondayDate.setDate(
+        mondayDate.getDate() + (mondayDate.getDay() === 0 ? 1 : 1 - mondayDate.getDay()),
+      );
+      monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
     }
-    navigateToPath(`${submitPath}?weekStart=${weekStart}`);
+    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
   };
 
   const handleCopyFromPrevWeek = () => {
@@ -303,9 +317,8 @@ const TimesheetDashboard = () => {
       <MuiBox
         key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
         className={cx(classes.dayCell, statusClass, bgClass)}
-        onClick={isOutside ? undefined : (e) => openDayMenu(e, d, 'left', week)}
         sx={{
-          cursor: isOutside ? 'default' : 'pointer',
+          cursor: 'default',
           ...(fullDay ? { backgroundColor: `${STATUS_COLORS[status]}1f` } : null),
         }}
       >
