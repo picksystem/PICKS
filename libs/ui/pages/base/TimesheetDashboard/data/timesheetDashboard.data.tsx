@@ -38,45 +38,9 @@ export const monthKey = (year: number, monthIndex: number): string => `${year}-$
 /** Statuses are keyed per month, so every view can look up any month it spans. */
 export type StatusByMonth = Record<string, Record<number, DayStatus>>;
 
-export const OCTOBER_2026_STATUS: Record<number, DayStatus> = {
-  1: 'draft',
-  2: 'draft',
-  3: 'holiday',
-  4: 'draft',
-  5: 'approved',
-  6: 'draft',
-  7: 'missed',
-  8: 'draft',
-  9: 'approved',
-  10: 'rejected',
-  11: 'draft',
-  12: 'approved',
-  13: 'pending',
-  14: 'approved',
-  15: 'draft',
-  16: 'approved',
-  17: 'holiday',
-  18: 'missed',
-  19: 'draft',
-  20: 'draft',
-  21: 'holiday', // public holiday (Ayutha Pooja) — purple full-day
-  22: 'pto',
-  23: 'pto',
-  24: 'pto',
-  25: 'pto',
-  26: 'approved',
-  27: 'approved',
-  28: 'holiday', // public holiday (Ayutha Pooja) — purple full-day
-  29: 'pto',
-  30: 'pto',
-  31: 'pto',
-};
-
-/* Statuses the app actually holds. Months without an entry here render as
-   'none' rather than inventing data — wire the real feed in per month. */
-export const STATUS_BY_MONTH: StatusByMonth = {
-  [monthKey(2026, 9)]: OCTOBER_2026_STATUS,
-};
+/** No mock statuses — all day colours come from the API. Days without
+    timesheet data render as 'none' (no colour). */
+export const STATUS_BY_MONTH: StatusByMonth = {};
 
 export const OCTOBER_2026 = { year: 2026, monthIndex: 9 };
 
