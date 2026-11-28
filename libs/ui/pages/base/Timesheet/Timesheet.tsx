@@ -1613,9 +1613,6 @@ const Timesheet = () => {
         0,
       );
       const clamped = Math.min(value, Math.max(0, 24 - otherLinesTotal));
-      if (clamped !== value) {
-        notify.warning('A single day cannot exceed 24 hours');
-      }
       return prev.map((line) =>
         line.id === id ? { ...line, dayValues: { ...line.dayValues, [dayKey]: clamped } } : line,
       );
@@ -1887,9 +1884,7 @@ const Timesheet = () => {
 
     /* Build a set of dayKeys whose total is at or above 24h — drives the red
        error border on the offending day-cell inputs. */
-    const limitExceeded = new Set(
-      perDay.filter((d) => d.all >= 24).map((_, i) => week[i]?.key),
-    );
+    const limitExceeded = new Set(perDay.filter((d) => d.all >= 24).map((_, i) => week[i]?.key));
 
     return { perDay, grand, billableRatio, limitExceeded };
   }, [lines, week]);
@@ -2177,6 +2172,30 @@ const Timesheet = () => {
               </Box>
             ))}
           </Box>
+
+          {/* ── 24h limit warning bar ─────────────────────────── */}
+          {totals.limitExceeded.size > 0 && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 2,
+                py: 1,
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '8px',
+                color: '#b91c1c',
+                fontSize: '0.875rem',
+                fontWeight: 500,
+                mb: 1.5,
+              }}
+            >
+              <Typography variant='body2' sx={{ color: '#b91c1c', fontWeight: 500 }}>
+                The daily hours limit is 24h. Please review the highlighted day(s).
+              </Typography>
+            </Box>
+          )}
 
           {/* ── Week-level advanced notes (view of the saved dialog values) ── */}
           {hasAdvancedNotes && (
