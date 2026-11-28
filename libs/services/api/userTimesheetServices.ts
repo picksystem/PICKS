@@ -17,7 +17,7 @@ import { baseApi } from './baseServices';
 
 export const timesheetApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
-    /** GET /api/user/timesheet?weekStart=YYYY-MM-DD — week's sheet (auto-created when absent) */
+    /** GET /api/user/timesheet?weekStart=YYYY-MM-DD */
     getTimesheet: builder.query<ITimesheet, ITimesheetWeekParams>({
       query: ({ weekStart }) => ({
         url: `/api/user/timesheet`,
@@ -45,6 +45,18 @@ export const timesheetApi = baseApi.injectEndpoints({
         url: '/api/user/timesheet/submit',
         method: 'POST',
         params: weekStart ? { weekStart } : undefined,
+      }),
+      transformResponse: (response: ITimesheetApiResponse<ITimesheet>) => response.data,
+      invalidatesTags: ['Timesheet'],
+    }),
+
+    /** POST /api/user/timesheet/withdraw?weekStart=YYYY-MM-DD */
+    withdrawTimesheet: builder.mutation<ITimesheet, { weekStart: string; reason: string }>({
+      query: ({ weekStart, reason }) => ({
+        url: '/api/user/timesheet/withdraw',
+        method: 'POST',
+        params: { weekStart },
+        body: { reason },
       }),
       transformResponse: (response: ITimesheetApiResponse<ITimesheet>) => response.data,
       invalidatesTags: ['Timesheet'],
@@ -106,6 +118,7 @@ export const {
   useLazyGetTimesheetQuery,
   useSaveTimesheetMutation,
   useSubmitTimesheetMutation,
+  useWithdrawTimesheetMutation,
   useCreateTimesheetLineMutation,
   useUpdateTimesheetLineMutation,
   useDeleteTimesheetLineMutation,

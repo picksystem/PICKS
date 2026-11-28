@@ -53,6 +53,7 @@ import LocalOfferIcon from '@mui/icons-material/LocalOffer';
 import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import PercentIcon from '@mui/icons-material/Percent';
+import UndoIcon from '@mui/icons-material/Undo';
 import { useNotification, useMediaQuery } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 import {
@@ -60,6 +61,7 @@ import {
   useGetTimesheetApprovalHistoryQuery,
   useSaveTimesheetMutation,
   useSubmitTimesheetMutation,
+  useWithdrawTimesheetMutation,
   useDeleteTimesheetLineMutation,
   useGetLeaveBalanceQuery,
 } from '@serviceops/services';
@@ -1059,7 +1061,7 @@ const CenteredCheckbox = ({
 const MobileLineCard = ({
   line,
   week,
-  sheetLocked,
+  sheetStatus,
   selected,
   onToggleSelect,
   updateLine,
@@ -1075,7 +1077,7 @@ const MobileLineCard = ({
 }: {
   line: TimesheetLine;
   week: DayEntry[];
-  sheetLocked: boolean;
+  sheetStatus: string;
   selected: boolean;
   onToggleSelect: () => void;
   updateLine: (id: string, patch: Partial<TimesheetLine>) => void;
@@ -1090,7 +1092,7 @@ const MobileLineCard = ({
   limitExceeded: Set<string>;
 }) => {
   const lineTotal = week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
-  const sheetStatus = sheetLocked ? 'approved' : 'open';
+  const isLocked = sheetStatus !== 'open';
   return (
     <Box className={classes.mobileLineCard}>
       {/* ── head: checkbox + status · client / task · total ── */}
@@ -1139,7 +1141,7 @@ const MobileLineCard = ({
           <ClientSearchField
             value={line.client}
             onChange={(client) => updateLine(line.id, { client })}
-            disabled={sheetLocked}
+            disabled={isLocked}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1147,7 +1149,7 @@ const MobileLineCard = ({
           <ProjectSearchField
             value={line.project ?? ''}
             onChange={(project) => updateLine(line.id, { project })}
-            disabled={sheetLocked}
+            disabled={isLocked}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1157,7 +1159,7 @@ const MobileLineCard = ({
             value={line.task}
             options={taskOptions}
             onChange={(task) => updateLine(line.id, { task })}
-            disabled={sheetLocked}
+            disabled={isLocked}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1165,7 +1167,7 @@ const MobileLineCard = ({
           <NoteCellButton
             kind='external'
             note={line.externalNote}
-            disabled={sheetLocked}
+            disabled={isLocked}
             onOpen={() => openNoteDialog(line.id, 'external')}
           />
         </Box>
@@ -1174,7 +1176,7 @@ const MobileLineCard = ({
           <NoteCellButton
             kind='internal'
             note={line.internalNote}
-            disabled={sheetLocked}
+            disabled={isLocked}
             onOpen={() => openNoteDialog(line.id, 'internal')}
           />
         </Box>
@@ -1182,7 +1184,7 @@ const MobileLineCard = ({
           <Typography className={classes.mobileFieldLabel}>Billable</Typography>
           <Toggle
             checked={line.billable}
-            disabled={sheetLocked}
+            disabled={isLocked}
             onChange={() => updateLine(line.id, { billable: !line.billable })}
             size='small'
             className={cx(classes.billableSwitch)}
@@ -1203,7 +1205,7 @@ const MobileLineCard = ({
             <DayCellField
               value={line.dayValues[d.key] ?? 0}
               onChange={(v) => updateDayValue(line.id, d.key, v)}
-              disabled={sheetLocked}
+              disabled={isLocked}
               className={cx(
                 classes.dayCellField,
                 limitExceeded.has(d.key) && classes.dayLimitError,
@@ -1253,11 +1255,15 @@ const MobileLineCard = ({
               />
             </IconButton>
           </Tooltip>
-          <Tooltip title={sheetLocked ? 'Approved — locked' : 'Remove this line'}>
+          <Tooltip
+            title={
+              sheetStatus !== 'open' ? 'Sheet is locked — withdraw to edit' : 'Remove this line'
+            }
+          >
             <IconButton
               size='small'
               className={classes.actionIconButton}
-              disabled={sheetLocked}
+              disabled={isLocked}
               onClick={() => handleDeleteLine(line.id)}
             >
               <DeleteIcon sx={{ fontSize: '1rem' }} />
@@ -1354,11 +1360,17 @@ const Timesheet = () => {
   }>({ open: false, label: '', action: () => {} });
   const [showDetailedTotals, setShowDetailedTotals] = useState(true);
   const [selectedLineIds, setSelectedLineIds] = useState<Record<string, boolean>>({});
+  /* Withdraw dialog: opened when the user clicks the "Withdraw" action on a
+     submitted sheet — captures a reason comment before sending to the API. */
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawComment, setWithdrawComment] = useState('');
+  const [isSubmittingWithdraw, setIsSubmittingWithdraw] = useState(false);
 
-  /* ── Persistence: save / submit / add-line / remove-line mutations ──
+  /* ── Persistence: save / submit / withdraw / add-line / remove-line mutations ──
      All of them refetch the week's sheet, which re-seeds the table below. */
   const [saveTimesheet] = useSaveTimesheetMutation();
   const [submitTimesheet] = useSubmitTimesheetMutation();
+  const [withdrawTimesheet] = useWithdrawTimesheetMutation();
   const [deleteLine] = useDeleteTimesheetLineMutation();
 
   const shiftWeek = (delta: number) => setWeekStart((ws) => addDaysIso(ws, delta * 7));
@@ -1962,66 +1974,110 @@ const Timesheet = () => {
       .catch(() => notify.error('Timesheet could not be submitted'));
   };
 
+  /* Withdraw: open a comment dialog, then send the reason to the API which
+     resets the sheet to open so the user can edit again. */
+  const handleWithdraw = () => {
+    setWithdrawComment('');
+    setWithdrawOpen(true);
+  };
+  const confirmWithdraw = () => {
+    if (!withdrawComment.trim()) {
+      notify.error('Please enter a reason for withdrawing');
+      return;
+    }
+    setIsSubmittingWithdraw(true);
+    withdrawTimesheet({ weekStart, reason: withdrawComment.trim() })
+      .unwrap()
+      .then(() => {
+        notify.success('Timesheet withdrawn — you can now edit it');
+        setWithdrawOpen(false);
+        setWithdrawComment('');
+      })
+      .catch(() => notify.error('Could not withdraw the timesheet'))
+      .finally(() => setIsSubmittingWithdraw(false));
+  };
+
+  /* A sheet is "locked for editing" when it has been submitted or is pending
+     approval — the user cannot change lines but can withdraw instead. */
+  const sheetLockedForEdit = ['submitted', 'pending', 'approved'].includes(sheet?.status ?? 'open');
+
   const toolbarActions = [
     {
       label: 'New line',
       icon: AddIcon,
       color: '#1976d2',
       onClick: handleAddLine,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Edit',
       icon: EditIcon,
       color: '#1d4ed8',
       onClick: handleEdit,
+      hideWhenSubmitted: true,
+    },
+    {
+      label: 'Withdraw',
+      icon: UndoIcon,
+      color: '#d97706',
+      onClick: handleWithdraw,
+      showOnlyWhenSubmitted: true,
     },
     {
       label: 'Remove line',
       icon: DeleteIcon,
       color: '#dc2626',
       onClick: handleRemoveSelectedLines,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Copy from favourite',
       icon: StarIcon,
       color: '#7c3aed',
       onClick: handleCopyFromFavourite,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Copy from timesheet',
       icon: ContentCopyIcon,
       color: '#1d4ed8',
       onClick: handleCopyFromPreviousWeek,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Add to favourites',
       icon: StickyNote2Icon,
       color: '#ca8a04',
       onClick: handleAddToFavourites,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Copy to a timesheet',
       icon: LinkIcon,
       color: '#059669',
       onClick: handleCopyToTimesheet,
+      hideWhenSubmitted: true,
     },
     {
       label: 'Add attachment',
       icon: AttachFileIcon,
       color: '#92400e',
       onClick: () => openAttachmentDialog(),
+      hideWhenSubmitted: true,
     },
     {
       label: 'Use advanced notes',
       icon: CommentIcon,
       color: '#0d9488',
       onClick: () => setAdvancedNotesOpen(true),
+      hideWhenSubmitted: true,
     },
     {
       label: showDetailedTotals ? 'Hide detailed totals' : 'Show detailed totals',
       icon: AssessmentIcon,
       color: '#0284c7',
       onClick: () => setShowDetailedTotals((v) => !v),
+      hideWhenSubmitted: true,
     },
     /* "Apply leaves": the pop-out Time-Off dialog (same one the Leave
        Dashboard's button opens). Submitting closes it and drops the user
@@ -2031,14 +2087,25 @@ const Timesheet = () => {
       icon: EventBusyIcon,
       color: '#16a34a',
       onClick: () => setLeaveOpen(true),
+      hideWhenSubmitted: true,
     },
     {
       label: 'Manage favourites',
       icon: BookmarkIcon,
       color: '#d97706',
       onClick: handleManageFavourites,
+      hideWhenSubmitted: true,
     },
   ];
+
+  /* Filter toolbar actions: hide edit-mode actions when the sheet is
+     submitted/pending, and hide the Withdraw button when the sheet is
+     still editable. */
+  const visibleToolbarActions = toolbarActions.filter((btn) => {
+    if (btn.showOnlyWhenSubmitted) return sheetLockedForEdit;
+    if (btn.hideWhenSubmitted) return !sheetLockedForEdit;
+    return true;
+  });
 
   return (
     <Box className={classes.container}>
@@ -2174,17 +2241,23 @@ const Timesheet = () => {
             />
           </Box>
 
-          {/* ── Toolbar: icon-pill actions ─────────────────────── */}
-          <Box className={classes.linesToolbar}>
-            {toolbarActions.map((btn) => (
-              <Box key={btn.label} className={classes.timesheetActionButton} onClick={btn.onClick}>
-                <TimesheetIconPill color={btn.color} classes={classes}>
-                  <btn.icon sx={{ ...TIMESHEET_ICON_SX, color: btn.color }} />
-                </TimesheetIconPill>
-                <Typography className={classes.timesheetActionLabel}>{btn.label}</Typography>
-              </Box>
-            ))}
-          </Box>
+          {/* ── Toolbar: icon-pill actions (hidden when sheet is submitted) ─ */}
+          {!sheetLockedForEdit && (
+            <Box className={classes.linesToolbar}>
+              {visibleToolbarActions.map((btn) => (
+                <Box
+                  key={btn.label}
+                  className={classes.timesheetActionButton}
+                  onClick={btn.onClick}
+                >
+                  <TimesheetIconPill color={btn.color} classes={classes}>
+                    <btn.icon sx={{ ...TIMESHEET_ICON_SX, color: btn.color }} />
+                  </TimesheetIconPill>
+                  <Typography className={classes.timesheetActionLabel}>{btn.label}</Typography>
+                </Box>
+              ))}
+            </Box>
+          )}
 
           {/* ── 24h limit warning bar ─────────────────────────── */}
           {totals.limitExceeded.size > 0 && (
@@ -2234,7 +2307,7 @@ const Timesheet = () => {
                     key={line.id}
                     line={line}
                     week={week}
-                    sheetLocked={sheetLocked}
+                    sheetStatus={sheet?.status ?? 'open'}
                     selected={!!selectedLineIds[line.id]}
                     onToggleSelect={() => toggleSelectLine(line.id)}
                     updateLine={updateLine}
@@ -2349,7 +2422,7 @@ const Timesheet = () => {
                         (sum, d) => sum + (line.dayValues[d.key] ?? 0),
                         0,
                       );
-                      const isApproved = sheetLocked;
+                      const isLocked = sheetLockedForEdit;
                       return (
                         <TableRow key={line.id} className={classes.dataRow}>
                           <TableCell className={classes.selectCell}>
@@ -2366,14 +2439,14 @@ const Timesheet = () => {
                             <ClientSearchField
                               value={line.client}
                               onChange={(client) => updateLine(line.id, { client })}
-                              disabled={isApproved}
+                              disabled={isLocked}
                             />
                           </TableCell>
                           <TableCell className={cx(classes.cellSelect, classes.cellField)}>
                             <ProjectSearchField
                               value={line.project ?? ''}
                               onChange={(project) => updateLine(line.id, { project })}
-                              disabled={isApproved}
+                              disabled={isLocked}
                             />
                           </TableCell>
                           <TableCell className={cx(classes.cellSelect, classes.cellField)}>
@@ -2382,14 +2455,14 @@ const Timesheet = () => {
                               value={line.task}
                               options={taskOptions}
                               onChange={(task) => updateLine(line.id, { task })}
-                              disabled={isApproved}
+                              disabled={isLocked}
                             />
                           </TableCell>
                           <TableCell className={cx(classes.noteCell, classes.cellField)}>
                             <NoteCellButton
                               kind='external'
                               note={line.externalNote}
-                              disabled={isApproved}
+                              disabled={isLocked}
                               onOpen={() => openNoteDialog(line.id, 'external')}
                             />
                           </TableCell>
@@ -2397,14 +2470,14 @@ const Timesheet = () => {
                             <NoteCellButton
                               kind='internal'
                               note={line.internalNote}
-                              disabled={isApproved}
+                              disabled={isLocked}
                               onOpen={() => openNoteDialog(line.id, 'internal')}
                             />
                           </TableCell>
                           <TableCell className={classes.billableColumn}>
                             <Toggle
                               checked={line.billable}
-                              disabled={isApproved}
+                              disabled={isLocked}
                               onChange={() => updateLine(line.id, { billable: !line.billable })}
                               size='small'
                               className={cx(classes.billableSwitch, classes.billableCell)}
@@ -2415,7 +2488,7 @@ const Timesheet = () => {
                               <DayCellField
                                 value={line.dayValues[d.key] ?? 0}
                                 onChange={(v) => updateDayValue(line.id, d.key, v)}
-                                disabled={isApproved}
+                                disabled={isLocked}
                                 className={cx(
                                   classes.dayCellField,
                                   totals.limitExceeded.has(d.key) && classes.dayLimitError,
@@ -2474,10 +2547,17 @@ const Timesheet = () => {
                             >
                               {/* Duplicate: clone this line into a new open line
                                   inserted directly below it. */}
-                              <Tooltip title='Duplicate this line — copies client, project, task, notes and hours into a new line below'>
+                              <Tooltip
+                                title={
+                                  isLocked
+                                    ? 'Sheet is locked — withdraw to edit'
+                                    : 'Duplicate this line — copies client, project, task, notes and hours into a new line below'
+                                }
+                              >
                                 <IconButton
                                   size='small'
                                   className={classes.actionIconButton}
+                                  disabled={isLocked}
                                   onClick={() => handleDuplicateLine(line.id)}
                                 >
                                   <ContentCopyIcon sx={{ fontSize: '1rem' }} />
@@ -2489,14 +2569,17 @@ const Timesheet = () => {
                                   actions). */}
                               <Tooltip
                                 title={
-                                  line.favourited
-                                    ? 'Remove this line from favourites'
-                                    : 'Add this line to favourites'
+                                  isLocked
+                                    ? 'Sheet is locked — withdraw to edit'
+                                    : line.favourited
+                                      ? 'Remove this line from favourites'
+                                      : 'Add this line to favourites'
                                 }
                               >
                                 <IconButton
                                   size='small'
                                   className={classes.actionIconButton}
+                                  disabled={isLocked}
                                   onClick={() =>
                                     updateLine(line.id, { favourited: !line.favourited })
                                   }
@@ -2516,8 +2599,8 @@ const Timesheet = () => {
                                   via the row trash button. */}
                               <Tooltip
                                 title={
-                                  isApproved
-                                    ? 'This line is approved and cannot be removed'
+                                  isLocked
+                                    ? 'This line is locked — withdraw the sheet to remove'
                                     : lines.length <= 1
                                       ? 'Keep at least one timesheet line'
                                       : 'Remove this line'
@@ -2526,7 +2609,7 @@ const Timesheet = () => {
                                 <IconButton
                                   size='small'
                                   className={classes.actionIconButton}
-                                  disabled={isApproved || lines.length <= 1}
+                                  disabled={isLocked || lines.length <= 1}
                                   onClick={() => handleDeleteLine(line.id)}
                                 >
                                   <DeleteIcon sx={{ fontSize: '1rem' }} />
@@ -2733,25 +2816,42 @@ const Timesheet = () => {
         justifyContent={showCards ? undefined : 'flex-end'}
         className={classes.footerActions}
       >
-        <Button
-          variant='outlined'
-          color='primary'
-          label='Close'
-          onClick={() => notify.info('Timesheet closed')}
-          sx={showCards ? { width: '100%' } : undefined}
-        />
-        <Button
-          variant='contained'
-          label='Save'
-          onClick={handleSave}
-          sx={showCards ? { width: '100%' } : undefined}
-        />
-        <Button
-          variant='contained'
-          label='Submit'
-          onClick={() => setSubmitModalOpen(true)}
-          sx={showCards ? { width: '100%' } : undefined}
-        />
+        {!sheetLockedForEdit && (
+          <Button
+            variant='outlined'
+            color='primary'
+            label='Close'
+            onClick={() => notify.info('Timesheet closed')}
+            sx={showCards ? { width: '100%' } : undefined}
+          />
+        )}
+        {sheetLockedForEdit && sheet?.status !== 'approved' ? (
+          /* Submitted or pending: Save and Submit are hidden; the user must
+             withdraw the sheet first (with a comment) to re-enable editing. */
+          <Button
+            variant='outlined'
+            color='warning'
+            startIcon={<UndoIcon />}
+            label='Withdraw'
+            onClick={handleWithdraw}
+            sx={showCards ? { width: '100%' } : undefined}
+          />
+        ) : (
+          <>
+            <Button
+              variant='contained'
+              label='Save'
+              onClick={handleSave}
+              sx={showCards ? { width: '100%' } : undefined}
+            />
+            <Button
+              variant='contained'
+              label='Submit'
+              onClick={() => setSubmitModalOpen(true)}
+              sx={showCards ? { width: '100%' } : undefined}
+            />
+          </>
+        )}
       </Stack>
 
       {/* ── Submit confirmation modal ── */}
@@ -2786,6 +2886,59 @@ const Timesheet = () => {
         <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
           Are you sure you want to submit?
         </Typography>
+      </Modal>
+
+      {/* ── Withdraw comment dialog ── */}
+      <Modal
+        open={withdrawOpen}
+        onClose={() => !isSubmittingWithdraw && setWithdrawOpen(false)}
+        title='Withdraw Timesheet'
+        maxWidth='sm'
+        footer={
+          <Stack
+            direction='row'
+            spacing={1}
+            justifyContent='center'
+            className={classes.modalFooter}
+          >
+            <Button
+              variant='outlined'
+              size='small'
+              label='Cancel'
+              onClick={() => setWithdrawOpen(false)}
+              disabled={isSubmittingWithdraw}
+            />
+            <Button
+              variant='contained'
+              color='warning'
+              size='small'
+              label='Withdraw'
+              onClick={confirmWithdraw}
+              disabled={isSubmittingWithdraw || !withdrawComment.trim()}
+            />
+          </Stack>
+        }
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
+            Please provide a reason for withdrawing this timesheet. This will be sent for approval
+            and the sheet will be returned to editable status.
+          </Typography>
+          <TextField
+            label='Withdraw Reason'
+            multiline
+            rows={3}
+            fullWidth
+            value={withdrawComment}
+            onChange={(e) => setWithdrawComment(e.target.value)}
+            placeholder='Enter your reason for withdrawing...'
+            disabled={isSubmittingWithdraw}
+            inputProps={{ maxLength: 500 }}
+          />
+          <Typography variant='caption' color='text.secondary' sx={{ textAlign: 'right' }}>
+            {withdrawComment.length}/500
+          </Typography>
+        </Box>
       </Modal>
 
       {/* ── Delete-confirmation modal (per-row trash / Remove line) ── */}

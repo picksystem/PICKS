@@ -185,3 +185,13 @@ export const SaveTimesheetSchema = yup.object({
 });
 
 export type SaveTimesheetDto = yup.InferType<typeof SaveTimesheetSchema>;
+
+export const WithdrawTimesheetSchema = yup.object({
+  weekStart: WEEK_START_SCHEMA.required(),
+  reason: yup.string().required('Withdraw reason is required').max(1000),
+});
+
+export interface WithdrawTimesheetDto {
+  weekStart: string;
+  reason: string;
+}

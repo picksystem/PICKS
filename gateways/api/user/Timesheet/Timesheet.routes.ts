@@ -13,6 +13,7 @@ const router = Router();
 router.get('/', controller.get);
 router.get('/approvals', controller.approvalHistory);
 router.post('/lines', controller.addLine);
+router.post('/withdraw', controller.withdraw);
 router.post('/save', controller.save);
 router.post('/submit', controller.submit);
 router.patch('/lines/:id', controller.updateLine);

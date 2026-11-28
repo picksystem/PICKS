@@ -843,6 +843,8 @@ model Timesheet {
   internalNote     String?
   submittedAt      DateTime?
   submittedBy      String?
+  withdrawReason   String?
+  withdrawnAt       DateTime?
   approvedAt       DateTime?
   approvedBy       String?
   createdAt        DateTime @default(now())

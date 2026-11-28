@@ -111,6 +111,11 @@ export interface ICreateTimesheetLineInput extends ISaveTimesheetLineInput {}
 /** Payload for PATCH /api/user/timesheet/lines/:id (all fields optional) */
 export interface IUpdateTimesheetLineInput extends Partial<ISaveTimesheetLineInput> {}
 
+/** Payload for POST /api/user/timesheet/withdraw */
+export interface IWithdrawTimesheetInput {
+  comment?: string | null;
+}
+
 /** Response envelope used across the user API */
 export interface ITimesheetApiResponse<T> {
   message: string;

@@ -219,20 +219,21 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   weekMarkColumn: {
     borderLeft: '1px solid #f1f5f9',
     display: 'flex' as const,
-    alignItems: 'flex-end' as const,
-    justifyContent: 'flex-end' as const,
-    padding: theme.spacing(0.5, 0.5, 0.75),
+    flexDirection: 'column' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: '4px',
     background: '#fff',
     minHeight: 68,
   },
 
-  /* the edit mark: a small boxed note/pencil chip, as in the reference */
+  /* individual week action mark: a small bordered icon chip */
   weekMark: {
-    width: 22,
-    height: 22,
+    width: 24,
+    height: 24,
     display: 'flex' as const,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     border: '1px solid #cbd5e1',
     borderRadius: 4,
     backgroundColor: '#fff',

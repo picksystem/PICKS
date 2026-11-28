@@ -10,6 +10,7 @@ import {
   GetTimesheetParamsDto,
   SaveTimesheetDto,
   UpdateTimesheetLineDto,
+  WithdrawTimesheetSchema,
 } from './Timesheet.dto';
 
 /**
@@ -64,6 +65,22 @@ export class TimesheetController {
       const weekStart = await this.weekStartOf(req);
       const result = await this.service.submit(req.user!.id, weekStart);
       res.json({ message: 'Timesheet submitted for approval', data: result });
+    } catch (error) {
+      this.handle(error, next);
+    }
+  };
+
+  /** POST /api/user/timesheet/withdraw?weekStart=YYYY-MM-DD — withdraw a
+   *  submitted or pending timesheet back to open status for re-editing. */
+  withdraw = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const weekStart = await this.weekStartOf(req);
+      const validated = await WithdrawTimesheetSchema.validate(req.body, {
+        abortEarly: false,
+        stripUnknown: true,
+      });
+      const result = await this.service.withdraw(req.user!.id, weekStart, validated.reason);
+      res.json({ message: 'Timesheet withdrawn — you can now edit it', data: result });
     } catch (error) {
       this.handle(error, next);
     }

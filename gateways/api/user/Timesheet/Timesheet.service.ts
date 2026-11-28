@@ -197,7 +197,29 @@ export class TimesheetService extends BaseService<
     return this.toResponse({ ...updated, lines: sheet.lines as unknown as TimesheetLine[] });
   }
 
-  /** POST a single line onto the week's sheet. */
+  /** Withdraw a submitted/pending timesheet back to open status with an optional comment. */
+  async withdraw(
+    userId: number,
+    weekStart: string,
+    comment?: string,
+  ): Promise<TimesheetResponseDto> {
+    const sheet = await this.tsRepo.findByUserAndWeek(userId, weekStart);
+    if (!sheet) throw new NotFoundException('Timesheet not found');
+    if (sheet.status === 'open') {
+      throw new BadRequestException('This timesheet is already open');
+    }
+    if (sheet.status === 'approved') {
+      throw new BadRequestException('An approved timesheet cannot be withdrawn');
+    }
+    const note = comment ? `Withdrawn: ${comment}` : 'Withdrawn';
+    const updated = await this.tsRepo.updateSheet(sheet.id, {
+      status: 'open',
+      externalNote: sheet.externalNote ?? undefined,
+      internalNote: note,
+    });
+    return this.toResponse({ ...updated, lines: sheet.lines as unknown as TimesheetLine[] });
+  }
+
   async addLine(
     userId: number,
     weekStart: string,

@@ -6,6 +6,7 @@ import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import EditIcon from '@mui/icons-material/Edit';
+import AddIcon from '@mui/icons-material/Add';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
@@ -275,6 +276,51 @@ const TimesheetDashboard = () => {
     notify.success(`Entries for ${menu.day} copied from previous week`);
   };
 
+  const handleApplyTimeOff = () => {
+    closeDayMenu();
+    navigateToPath(`${BasePath.LEAVE}`);
+  };
+
+  const handleOnBehalfOf = () => {
+    closeDayMenu();
+    const sunday =
+      menu.week && menu.week.length > 0
+        ? (() => {
+            const clicked = menu.week.find((d) => d.day === menu.day) || menu.week[0];
+            const d = new Date(clicked.year, clicked.monthIndex, clicked.day);
+            const jsDay = d.getDay();
+            const diff = jsDay === 0 ? 0 : -jsDay;
+            d.setDate(d.getDate() + diff);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          })()
+        : (() => {
+            const d = new Date();
+            const jsDay = d.getDay();
+            const diff = jsDay === 0 ? 0 : -jsDay;
+            d.setDate(d.getDate() + diff);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          })();
+    const monday = (() => {
+      const d = new Date(sunday);
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
+  };
+
+  const handleAddWeekEntry = (week: TimesheetDay[]) => {
+    const first = week[0];
+    const d = new Date(first.year, first.monthIndex, first.day);
+    const jsDay = d.getDay();
+    const diff = jsDay === 0 ? 0 : -jsDay;
+    d.setDate(d.getDate() + diff);
+    const sunday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const mondayDate = new Date(d);
+    mondayDate.setDate(mondayDate.getDate() + 1);
+    const monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
+    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
+  };
+
   /* ── Shared day look ── */
   const isToday = (d: TimesheetDay) => {
     const now = new Date();
@@ -372,11 +418,28 @@ const TimesheetDashboard = () => {
         {week.map((d, i) => renderDayCell(d, i, week))}
         <MuiBox
           className={cx(classes.weekMarkColumn, disabled && classes.weekMarkFaded)}
-          onClick={
-            disabled ? undefined : (e) => openDayMenu(e, inMonthDays[0] || week[0], 'right', week)
-          }
           sx={{ cursor: disabled ? 'default' : 'pointer' }}
         >
+          <Tooltip
+            title={
+              disabled
+                ? 'No entries available before October 2026'
+                : 'Click and view the week options'
+            }
+            placement='right'
+            arrow
+          >
+            <MuiBox
+              className={classes.weekMark}
+              onClick={
+                disabled
+                  ? undefined
+                  : (e) => openDayMenu(e, inMonthDays[0] || week[0], 'right', week)
+              }
+            >
+              <EditIcon sx={{ fontSize: 16, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
+            </MuiBox>
+          </Tooltip>
           <Tooltip
             title={
               disabled
@@ -386,8 +449,11 @@ const TimesheetDashboard = () => {
             placement='right'
             arrow
           >
-            <MuiBox className={classes.weekMark}>
-              <EditIcon sx={{ fontSize: 13, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
+            <MuiBox
+              className={classes.weekMark}
+              onClick={disabled ? undefined : () => handleAddWeekEntry(week)}
+            >
+              <AddIcon sx={{ fontSize: 16, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
             </MuiBox>
           </Tooltip>
         </MuiBox>
@@ -621,11 +687,17 @@ const TimesheetDashboard = () => {
             : { vertical: 'top', horizontal: 'right' }
         }
       >
-        <MenuItem onClick={handleEditView} className={classes.dayMenuItem}>
-          Edit/View Timesheet Entry
+        <MenuItem
+          onClick={() => menu.week && handleAddWeekEntry(menu.week)}
+          className={classes.dayMenuItem}
+        >
+          Copy from favourites
         </MenuItem>
-        <MenuItem onClick={handleCopyFromPrevWeek} className={classes.dayMenuItem}>
-          Copy From Previous Week
+        <MenuItem onClick={handleApplyTimeOff} className={classes.dayMenuItem}>
+          Apply Time Off
+        </MenuItem>
+        <MenuItem onClick={handleOnBehalfOf} className={classes.dayMenuItem}>
+          Enter Timesheet on Behalf of a Colleague
         </MenuItem>
       </Menu>
     </Box>
