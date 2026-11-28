@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Typography, IconButton, PageHeader, Tooltip } from '../../../components';
+import { Box, Typography, IconButton, PageHeader, Tooltip, Loader } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
@@ -81,6 +81,10 @@ const TimesheetDashboard = () => {
      status when hours exist on that day, 'none' otherwise. */
   const [dayStatuses, setDayStatuses] = useState<Record<string, DayStatus>>({});
 
+  /* Tracks in-flight API calls for the calendar. When > 0, a full-screen
+     Loader is shown so the user knows statuses are being fetched. */
+  const [fetchCount, setFetchCount] = useState(0);
+
   /* Earliest editable date — timesheet data starts from October 2026. */
   const MIN_DATE_STR = '2026-10-01';
 
@@ -107,6 +111,7 @@ const TimesheetDashboard = () => {
       const weekStart = `${y}-${m}-${dd}`;
       if (seen.has(weekStart)) continue;
       seen.add(weekStart);
+      setFetchCount((c) => c + 1);
       fetchPromises.push(
         triggerGetTimesheet({ weekStart })
           .unwrap()
@@ -166,6 +171,9 @@ const TimesheetDashboard = () => {
           })
           .catch(() => {
             /* leave hours empty on error */
+          })
+          .finally(() => {
+            setFetchCount((c) => c - 1);
           }),
       );
     }
@@ -411,6 +419,7 @@ const TimesheetDashboard = () => {
 
   return (
     <Box className={classes.container}>
+      {fetchCount > 0 && <Loader text='Fetching timesheet status...' />}
       {/* ── Page header (matches existing base-page header style) ── */}
       <PageHeader
         title='Timesheet'
