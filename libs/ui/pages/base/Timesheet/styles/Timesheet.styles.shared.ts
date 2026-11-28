@@ -562,6 +562,21 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
       fontSize: '0.8rem',
     },
   },
+  dayLimitError: {
+    '& .MuiOutlinedInput-root': {
+      borderColor: '#ef4444 !important',
+      borderWidth: 2,
+      '& fieldset': {
+        borderColor: '#ef4444',
+      },
+      '&:hover fieldset': {
+        borderColor: '#ef4444',
+      },
+      '&.Mui-focused fieldset': {
+        borderColor: '#ef4444',
+      },
+    },
+  },
 
   dayCell: {
     textAlign: 'center' as const,

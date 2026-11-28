@@ -1065,6 +1065,7 @@ const MobileLineCard = ({
   openAttachmentDialog,
   classes,
   cx,
+  limitExceeded,
 }: {
   line: TimesheetLine;
   week: DayEntry[];
@@ -1080,6 +1081,7 @@ const MobileLineCard = ({
   openAttachmentDialog: (ids: string[]) => void;
   classes: ReturnType<typeof useStyles>['classes'];
   cx: ReturnType<typeof useStyles>['cx'];
+  limitExceeded: Set<string>;
 }) => {
   const lineTotal = week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
   const sheetStatus = sheetLocked ? 'approved' : 'open';
@@ -1196,7 +1198,10 @@ const MobileLineCard = ({
               value={line.dayValues[d.key] ?? 0}
               onChange={(v) => updateDayValue(line.id, d.key, v)}
               disabled={sheetLocked}
-              className={classes.dayCellField}
+              className={cx(
+                classes.dayCellField,
+                limitExceeded.has(d.key) && classes.dayLimitError,
+              )}
             />
           </Box>
         ))}
@@ -1601,11 +1606,20 @@ const Timesheet = () => {
   };
 
   const updateDayValue = (id: string, dayKey: string, value: number) => {
-    setLines((prev) =>
-      prev.map((line) =>
-        line.id === id ? { ...line, dayValues: { ...line.dayValues, [dayKey]: value } } : line,
-      ),
-    );
+    setLines((prev) => {
+      /* Clamp to 24-hour daily limit across all lines. */
+      const otherLinesTotal = prev.reduce(
+        (sum, l) => sum + (l.id === id ? 0 : (l.dayValues[dayKey] ?? 0)),
+        0,
+      );
+      const clamped = Math.min(value, Math.max(0, 24 - otherLinesTotal));
+      if (clamped !== value) {
+        notify.warning('A single day cannot exceed 24 hours');
+      }
+      return prev.map((line) =>
+        line.id === id ? { ...line, dayValues: { ...line.dayValues, [dayKey]: clamped } } : line,
+      );
+    });
   };
 
   /* "New line": add a blank scratch row to the table (the server requires
@@ -1871,7 +1885,13 @@ const Timesheet = () => {
     const billableRatio =
       grand.all > 0 ? `${Math.round((grand.billable / grand.all) * 100)}%` : '—';
 
-    return { perDay, grand, billableRatio };
+    /* Build a set of dayKeys whose total is at or above 24h — drives the red
+       error border on the offending day-cell inputs. */
+    const limitExceeded = new Set(
+      perDay.filter((d) => d.all >= 24).map((_, i) => week[i]?.key),
+    );
+
+    return { perDay, grand, billableRatio, limitExceeded };
   }, [lines, week]);
 
   /* Overall status for the KPI "Status" card — the sheet-level status from
@@ -2194,6 +2214,7 @@ const Timesheet = () => {
                     openAttachmentDialog={openAttachmentDialog}
                     classes={classes}
                     cx={cx}
+                    limitExceeded={totals.limitExceeded}
                   />
                 ))}
 
@@ -2363,7 +2384,10 @@ const Timesheet = () => {
                                 value={line.dayValues[d.key] ?? 0}
                                 onChange={(v) => updateDayValue(line.id, d.key, v)}
                                 disabled={isApproved}
-                                className={classes.dayCellField}
+                                className={cx(
+                                  classes.dayCellField,
+                                  totals.limitExceeded.has(d.key) && classes.dayLimitError,
+                                )}
                               />
                             </TableCell>
                           ))}
@@ -2497,7 +2521,15 @@ const Timesheet = () => {
                       <TableCell />
                       {totals.perDay.map((d, i) => (
                         <TableCell key={week[i].key} className={classes.dayColumn}>
-                          {formatDayHours(d.all)}
+                          <Typography
+                            variant='body2'
+                            sx={{
+                              fontWeight: 700,
+                              color: d.all >= 24 ? '#ef4444' : undefined,
+                            }}
+                          >
+                            {formatDayHours(d.all)}
+                          </Typography>
                         </TableCell>
                       ))}
                       <TableCell className={classes.totalHoursCell}>
