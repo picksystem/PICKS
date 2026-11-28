@@ -6,6 +6,8 @@ import SendIcon from '@mui/icons-material/Send';
 import CloseIcon from '@mui/icons-material/Close';
 import DeleteIcon from '@mui/icons-material/Delete';
 import PlaceIcon from '@mui/icons-material/Place';
+import CloseFullscreenIcon from '@mui/icons-material/CloseFullscreen';
+import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import { useAuth, useAppNavigation } from '@serviceops/hooks';
 import { useAppRole } from '@serviceops/theme';
 import { useGetLeaveBalanceQuery, useGetLeaveRequestsQuery } from '@serviceops/services';
@@ -203,6 +205,7 @@ const HrChatbot = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
+  const [maximized, setMaximized] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(0);
@@ -364,20 +367,23 @@ const HrChatbot = ({
         <Box
           sx={{
             position: 'fixed',
-            right: 20,
-            bottom: 20,
-            width: 360,
-            maxWidth: 'calc(100vw - 32px)',
-            height: 500,
-            maxHeight: 'calc(100vh - 40px)',
+            top: maximized ? 16 : 'auto',
+            left: maximized ? 16 : 'auto',
+            right: maximized ? 16 : 20,
+            bottom: maximized ? 16 : 20,
+            width: maximized ? 'auto' : 360,
+            maxWidth: maximized ? 'none' : 'calc(100vw - 32px)',
+            height: maximized ? 'auto' : 500,
+            maxHeight: maximized ? 'none' : 'calc(100vh - 40px)',
             zIndex: 1300,
             display: 'flex',
             flexDirection: 'column',
-            borderRadius: '16px',
+            borderRadius: maximized ? '16px' : '16px',
             overflow: 'hidden',
             boxShadow: '0 12px 40px rgba(30,42,94,0.35)',
             border: '1px solid #e5e7eb',
             backgroundColor: '#fff',
+            transition: 'top 0.25s, left 0.25s, right 0.25s, bottom 0.25s',
           }}
         >
           {/* Purple gradient header: avatar + "Ask AIRA" + pin / clear / close */}
@@ -406,6 +412,19 @@ const HrChatbot = ({
                 sx={{ p: 0.25, color: '#fff', '&:hover': { color: '#fff' } }}
               >
                 <DeleteIcon sx={{ fontSize: 17 }} />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title={maximized ? 'Minimize' : 'Maximize'} placement='bottom'>
+              <IconButton
+                size='small'
+                onClick={() => setMaximized((m) => !m)}
+                sx={{ p: 0.25, color: '#fff', '&:hover': { color: '#fff' } }}
+              >
+                {maximized ? (
+                  <CloseFullscreenIcon sx={{ fontSize: 17 }} />
+                ) : (
+                  <OpenInFullIcon sx={{ fontSize: 17 }} />
+                )}
               </IconButton>
             </Tooltip>
             <Tooltip title='Close' placement='bottom'>

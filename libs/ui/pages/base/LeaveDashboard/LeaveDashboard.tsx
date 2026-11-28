@@ -196,7 +196,7 @@ const EditLeaveDialog = ({
   );
 };
 
-const LeaveDashboard = () => {
+const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const { classes } = useStyles();
   const notify = useNotification();
   const { user } = useAuth();
@@ -561,11 +561,13 @@ const LeaveDashboard = () => {
 
   return (
     <Box className={classes.container}>
-      <PageHeader
-        title='Personal Time Off'
-        description='Track your leave balance, submitted requests, and approvals.'
-        className={classes.pageHeader}
-      />
+      {!hideHeader && (
+        <PageHeader
+          title='Personal Time Off'
+          description='Track your leave balance, submitted requests, and approvals.'
+          className={classes.pageHeader}
+        />
+      )}
 
       {/* ── Leave-balance card row (live balances + derived totals) ──
           Reference layout: label (left) + value (right) on one row, with a

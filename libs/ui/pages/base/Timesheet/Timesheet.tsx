@@ -25,6 +25,7 @@ import {
   CommentIcon,
   AssessmentIcon,
   Tooltip,
+  Loader,
 } from '../../../components';
 import {
   Table,
@@ -83,6 +84,7 @@ import {
 } from '../Configuration/dialogs/ConfigDialogs/ConfigDialogs';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import { useStyles } from './styles';
+import LeaveDashboard from '../LeaveDashboard/LeaveDashboard';
 import { useConfiguration } from '../Configuration/hooks/useConfiguration';
 import { TimesheetLine, DayEntry } from './types/timesheet.types';
 import CreateLeaveModal, {
@@ -1622,7 +1624,6 @@ const Timesheet = () => {
      next Save). */
   const handleAddLine = () => {
     setLines((prev) => [...prev, createNewLine()]);
-    notify.success('Timesheet line added — fill it in and Save to persist');
   };
 
   /* ── Line deletion: nothing is actually removed until the user confirms
@@ -1884,7 +1885,9 @@ const Timesheet = () => {
        error border on the offending day-cell inputs. Uses week's indices
        so the mapping stays correct after filtering. */
     const limitExceeded = new Set<string>();
-    week.forEach((d, i) => { if (perDay[i].all > 24) limitExceeded.add(d.key); });
+    week.forEach((d, i) => {
+      if (perDay[i].all > 24) limitExceeded.add(d.key);
+    });
 
     return { perDay, grand, billableRatio, limitExceeded };
   }, [lines, week]);
@@ -2039,6 +2042,7 @@ const Timesheet = () => {
 
   return (
     <Box className={classes.container}>
+      {isSheetFetching && <Loader text='Loading timesheet...' />}
       <PageHeader
         title='Timesheet'
         description='Log your hours per task for the selected week.'
@@ -2049,6 +2053,7 @@ const Timesheet = () => {
       <Box className={classes.topBar}>
         <Tabs value={activeTab} onChange={handleTabChange} className={classes.tabsBar}>
           <Tab label='Timesheet' />
+          <Tab label='Personal Leaves' />
           <Tab label='Approval History' />
         </Tabs>
 
@@ -2080,23 +2085,31 @@ const Timesheet = () => {
           justifyContent='center'
           className={classes.periodPill}
         >
-          <Button
-            variant='contained'
-            size='small'
-            startIcon={<NavigateBeforeIcon />}
-            className={classes.periodNav}
-            onClick={() => shiftWeek(-1)}
-          />
+          <Tooltip title='Previous week' arrow>
+            <span>
+              <Button
+                variant='contained'
+                size='small'
+                startIcon={<NavigateBeforeIcon />}
+                className={classes.periodNav}
+                onClick={() => shiftWeek(-1)}
+              />
+            </span>
+          </Tooltip>
           <Typography variant='body2' className={classes.periodLabel}>
             {weekRangeLabel}
           </Typography>
-          <Button
-            variant='contained'
-            size='small'
-            endIcon={<NavigateNextIcon />}
-            className={classes.periodNav}
-            onClick={() => shiftWeek(1)}
-          />
+          <Tooltip title='Next week' arrow>
+            <span>
+              <Button
+                variant='contained'
+                size='small'
+                endIcon={<NavigateNextIcon />}
+                className={classes.periodNav}
+                onClick={() => shiftWeek(1)}
+              />
+            </span>
+          </Tooltip>
         </Stack>
       )}
 
@@ -2651,6 +2664,9 @@ const Timesheet = () => {
           </Box>
         </>
       ) : activeTab === 1 ? (
+        /* ── Personal Leaves tab — full LeaveDashboard without its header ── */
+        <LeaveDashboard hideHeader />
+      ) : activeTab === 2 ? (
         /* ── Approval History tab — fetched from the API (submitted /
            approved / rejected weeks, newest first) ─────────────── */
         <Box className={classes.linesSection}>
