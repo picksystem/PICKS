@@ -80,11 +80,13 @@ export const STATUS_BY_MONTH: StatusByMonth = {
 
 export const OCTOBER_2026 = { year: 2026, monthIndex: 9 };
 
-/** Starting date the calendar opens on. */
+/** Starting date the calendar opens on — today's date so the user always
+    lands on the current month. */
+const _today = new Date();
 export const DEFAULT_VIEW_DATE = {
-  year: OCTOBER_2026.year,
-  monthIndex: OCTOBER_2026.monthIndex,
-  day: 20,
+  year: _today.getFullYear(),
+  monthIndex: _today.getMonth(),
+  day: _today.getDate(),
 };
 
 export const statusFor = (

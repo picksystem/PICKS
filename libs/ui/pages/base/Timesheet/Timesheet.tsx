@@ -68,7 +68,7 @@ import type {
   ISaveTimesheetInput,
   ITimesheetStatus,
 } from '@serviceops/interfaces';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ProjectSearchField } from '../Configuration/shared/GenericPanel/components/ProjectSearchField/ProjectSearchField';
 import { ClientSearchField } from '../Configuration/shared/GenericPanel/components/ClientSearchField/ClientSearchField';
 import { OptionsSearchField } from '../Configuration/shared/GenericPanel/components/OptionsSearchField/OptionsSearchField';
@@ -1262,16 +1262,29 @@ const Timesheet = () => {
   const { classes, cx } = useStyles();
   const notify = useNotification();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  /* Responsive layout flag (same technique as UserManagement): the 16-column
-     grid is unusable below the md breakpoint, so phones AND tablets render
-     the card list; desktop (>= 769px) renders the table. (Matches the
-     CSS down('sm') = 576.95 rules in the styles for the other blocks.) */
+  /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD) so the
+     calendar card can deep-link into the submit page for a specific week. */
+  const urlWeekStart = searchParams.get('weekStart');
+
+  /* The selected week is a Monday ISO date ("YYYY-MM-DD"); the < / >
+     buttons shift it by 7 days. Drives both the API query and the day
+     columns of the grid. */
+  const [weekStart, setWeekStart] = useState<string>(() =>
+    urlWeekStart && /^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)
+      ? urlWeekStart
+      : weekStartOf(new Date()),
+  );
+
+  /* Sync weekStart when navigating directly with ?weekStart= in the URL */
+  useEffect(() => {
+    if (urlWeekStart && /^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)) {
+      setWeekStart(urlWeekStart);
+    }
+  }, [urlWeekStart]);
+
   const showCards = useMediaQuery('(max-width: 768px)');
-
-  /* Task options for the lines table come from the configuration document's
-     `timesheets.taskCodes` section — the same shared configuration source the
-     Clients / Project pickers read from (see TaskCodes admin panel). */
   const { timesheets } = useConfiguration();
   const taskOptions = useMemo(
     () => (timesheets?.taskCodes ?? []).map((t) => ({ value: t.name, label: t.name })),
@@ -1280,10 +1293,6 @@ const Timesheet = () => {
 
   const [activeTab, setActiveTab] = useState(0);
 
-  /* The selected week is a Monday ISO date ("YYYY-MM-DD"); the < / >
-     buttons shift it by 7 days. Drives both the API query and the day
-     columns of the grid. */
-  const [weekStart, setWeekStart] = useState<string>(() => weekStartOf(new Date()));
   const week = useMemo(() => buildWeekFromStart(weekStart), [weekStart]);
 
   /* ── Dynamic data: the week's sheet comes from the API (GET
@@ -1518,7 +1527,12 @@ const Timesheet = () => {
     setDayNoteDialog((prev) => ({ ...prev, open: false, dayKey: '' }));
   };
 
-  const saveDayNoteDialog = (lineId: string, dayKey: string, external: string, internal: string) => {
+  const saveDayNoteDialog = (
+    lineId: string,
+    dayKey: string,
+    external: string,
+    internal: string,
+  ) => {
     setLines((prev) =>
       prev.map((line) => {
         if (line.id !== lineId) return line;

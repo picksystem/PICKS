@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Box, Typography, IconButton, PageHeader, Tooltip } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
@@ -13,7 +14,7 @@ import { useNotification, useAppNavigation } from '@serviceops/hooks';
 import { useAppRole } from '@serviceops/theme';
 import { constants } from '@serviceops/utils';
 import { useStyles } from './styles';
-import { DayMenu, TimesheetDay } from './types/timesheetDashboard.types';
+import { DayMenu, DayStatus, TimesheetDay } from './types/timesheetDashboard.types';
 import {
   actionItems,
   approvalItems,
@@ -76,6 +77,13 @@ const TimesheetDashboard = () => {
      Days with no hours render with no time labels (empty by default). */
   const [dayHours, setDayHours] = useState<Record<string, string[]>>({});
 
+  /* per-day statuses keyed by "YYYY-MM-DD" — derived from the API sheet
+     status when hours exist on that day, 'none' otherwise. */
+  const [dayStatuses, setDayStatuses] = useState<Record<string, DayStatus>>({});
+
+  /* Earliest editable date — timesheet data starts from October 2026. */
+  const MIN_DATE_STR = '2026-10-01';
+
   /* Fetch every week that touches the displayed month so the calendar shows
      real hours when the API has data. Runs once per month change. */
   useEffect(() => {
@@ -102,9 +110,21 @@ const TimesheetDashboard = () => {
       fetchPromises.push(
         triggerGetTimesheet({ weekStart })
           .unwrap()
-          .then((sheet: { lines?: ITimesheetLine[] }) => {
+          .then((sheet: { status?: string; lines?: ITimesheetLine[] }) => {
             if (!sheet.lines || sheet.lines.length === 0) return;
             const hoursMap: Record<string, number> = {};
+            const statusesMap: Record<string, DayStatus> = {};
+            /* Derive the day status from the sheet's overall status. */
+            const sheetStatus = sheet.status || 'draft';
+            /* Map API sheet status to calendar DayStatus. */
+            const statusMap: Record<string, DayStatus> = {
+              approved: 'approved',
+              submitted: 'pending',
+              draft: 'draft',
+              open: 'draft',
+              rejected: 'none', // rejected days show no colour
+            };
+            const dayStatus = statusMap[sheetStatus] || 'draft';
             for (const line of sheet.lines) {
               const DAY_KEYS: ITimesheetDayKey[] = [
                 'monday',
@@ -125,6 +145,7 @@ const TimesheetDashboard = () => {
                   const ddd = String(dayDate.getDate()).padStart(2, '0');
                   const key = `${dy}-${dm}-${ddd}`;
                   hoursMap[key] = (hoursMap[key] || 0) + h;
+                  statusesMap[key] = dayStatus;
                 }
               }
             }
@@ -132,6 +153,13 @@ const TimesheetDashboard = () => {
               const next = { ...prev };
               for (const [key, total] of Object.entries(hoursMap)) {
                 next[key] = [`${total.toFixed(2)}h`];
+              }
+              return next;
+            });
+            setDayStatuses((prev) => {
+              const next = { ...prev };
+              for (const [key, status] of Object.entries(statusesMap)) {
+                next[key] = status;
               }
               return next;
             });
@@ -184,15 +212,40 @@ const TimesheetDashboard = () => {
     event: React.MouseEvent<HTMLElement>,
     day: TimesheetDay,
     side: 'left' | 'right' = 'left',
+    week?: TimesheetDay[],
   ) => {
-    setMenu({ anchorEl: event.currentTarget, day: day.day, open: true, side });
+    setMenu({ anchorEl: event.currentTarget, day: day.day, open: true, side, week });
   };
 
   const closeDayMenu = () => setMenu((m) => ({ ...m, open: false, anchorEl: null }));
 
+  /* Compute the Monday (ISO start) of the week containing the given date. */
+  const mondayOfWeek = (d: Date): string => {
+    const jsDay = d.getDay();
+    const diff = jsDay === 0 ? -6 : 1 - jsDay;
+    d.setDate(d.getDate() + diff);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  /* Check if a week's Monday is before the system start date (Oct 2026). */
+  const isWeekBeforeMin = (week: TimesheetDay[]): boolean => {
+    if (!week || week.length === 0) return true;
+    const mondayStr = mondayOfWeek(new Date(week[0].year, week[0].monthIndex, week[0].day));
+    return mondayStr < MIN_DATE_STR;
+  };
+
   const handleEditView = () => {
     closeDayMenu();
-    navigateToPath(submitPath);
+    /* Navigate to the submit page with the week's Monday so the form opens
+       on the exact week the user clicked. */
+    let weekStart: string;
+    if (menu.week && menu.week.length > 0) {
+      const clicked = menu.week.find((d) => d.day === menu.day) || menu.week[0];
+      weekStart = mondayOfWeek(new Date(clicked.year, clicked.monthIndex, clicked.day));
+    } else {
+      weekStart = mondayOfWeek(new Date());
+    }
+    navigateToPath(`${submitPath}?weekStart=${weekStart}`);
   };
 
   const handleCopyFromPrevWeek = () => {
@@ -201,35 +254,48 @@ const TimesheetDashboard = () => {
   };
 
   /* ── Shared day look ── */
-  const isToday = (d: TimesheetDay) =>
-    d.inMonth && d.day === 20 && d.monthIndex === DEFAULT_VIEW_DATE.monthIndex;
+  const isToday = (d: TimesheetDay) => {
+    const now = new Date();
+    return (
+      d.inMonth &&
+      d.day === now.getDate() &&
+      d.monthIndex === now.getMonth() &&
+      d.year === now.getFullYear()
+    );
+  };
 
-  /* Hours come from the API (dayHours keyed by "YYYY-MM-DD").
-     Days with no API hours render with no time labels. */
+  /* Hours and status come from the API (keyed by "YYYY-MM-DD").
+     Days with no API data render with no times and their mock status. */
   const getDayTimes = (d: TimesheetDay): string[] => {
     const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
     return dayHours[key] || [];
   };
 
+  const getDayStatus = (d: TimesheetDay): DayStatus => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return dayStatuses[key] || d.status;
+  };
+
   /* ── Month view ── */
-  const renderDayCell = (d: TimesheetDay, idx: number) => {
+  const renderDayCell = (d: TimesheetDay, idx: number, week?: TimesheetDay[]) => {
     const isOutside = !d.inMonth;
+    const status = getDayStatus(d);
     /* Timesheet days get the coloured underline; PTO and public holidays get
        the full-day tint instead. Rejected (and out-of-month) days carry no
        colour — a rejected leave is back to "no entry". */
     const statusClass =
-      d.status === 'missed'
+      status === 'missed'
         ? classes.dayBorderBottomMissed
-        : d.status === 'draft'
+        : status === 'draft'
           ? classes.dayBorderBottomDraft
-          : d.status === 'pending'
+          : status === 'pending'
             ? classes.dayBorderBottomPending
-            : d.status === 'approved'
+            : status === 'approved'
               ? classes.dayBorderBottomApproved
               : '';
     /* PTO (green) and public holidays (purple) tint the whole cell; the
        today highlight and everything else keep the plain cell look. */
-    const fullDay = FULL_DAY_STATUSES[d.status];
+    const fullDay = FULL_DAY_STATUSES[status];
     const bgClass = isToday(d) ? classes.todayBg : '';
     const dayTimes = getDayTimes(d);
 
@@ -237,10 +303,10 @@ const TimesheetDashboard = () => {
       <MuiBox
         key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
         className={cx(classes.dayCell, statusClass, bgClass)}
-        onClick={isOutside ? undefined : (e) => openDayMenu(e, d)}
+        onClick={isOutside ? undefined : (e) => openDayMenu(e, d, 'left', week)}
         sx={{
           cursor: isOutside ? 'default' : 'pointer',
-          ...(fullDay ? { backgroundColor: `${STATUS_COLORS[d.status]}1f` } : null),
+          ...(fullDay ? { backgroundColor: `${STATUS_COLORS[status]}1f` } : null),
         }}
       >
         <Typography
@@ -274,10 +340,7 @@ const TimesheetDashboard = () => {
      faded / empty, as in the reference. */
   const renderWeekRow = (week: TimesheetDay[]) => {
     const inMonthDays = week.filter((d) => d.inMonth);
-    /* Weeks with no entries (including the trailing week that spills fully
-       into the next month) keep the mark but render it faded — matching the
-       reference, where every week row carries a marker in its right strip. */
-    const hasEntries = inMonthDays.some((d) => d.status !== 'none');
+    const disabled = isWeekBeforeMin(week);
     /* The mark sits on the far-right edge of the calendar, so it opens the
        menu to its RIGHT (into the open space) — day cells open to the left. */
     return (
@@ -285,21 +348,25 @@ const TimesheetDashboard = () => {
         key={`w-${week[0]?.year}-${week[0]?.monthIndex}-${week[0]?.day}`}
         className={classes.calendarWeek}
       >
-        {week.map((d, i) => renderDayCell(d, i))}
+        {week.map((d, i) => renderDayCell(d, i, week))}
         <MuiBox
-          className={cx(classes.weekMarkColumn, !hasEntries && classes.weekMarkFaded)}
-          onClick={hasEntries ? (e) => openDayMenu(e, inMonthDays[0], 'right') : undefined}
-          sx={{ cursor: hasEntries ? 'pointer' : 'default' }}
+          className={cx(classes.weekMarkColumn, disabled && classes.weekMarkFaded)}
+          onClick={
+            disabled ? undefined : (e) => openDayMenu(e, inMonthDays[0] || week[0], 'right', week)
+          }
+          sx={{ cursor: disabled ? 'default' : 'pointer' }}
         >
           <Tooltip
             title={
-              hasEntries ? 'Edit/View this week’s timesheet entry' : 'No entries for this week'
+              disabled
+                ? 'No entries available before October 2026'
+                : "Edit/View this week's timesheet entry"
             }
             placement='right'
             arrow
           >
             <MuiBox className={classes.weekMark}>
-              <EditIcon sx={{ fontSize: 13, color: STATUS_COLORS.draft }} />
+              <EditIcon sx={{ fontSize: 13, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
             </MuiBox>
           </Tooltip>
         </MuiBox>

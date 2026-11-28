@@ -86,7 +86,14 @@ const TimesheetCalendar = () => {
       );
       return;
     }
-    navigateToPath(BasePath.TIMESHEET_SUBMIT);
+    /* Navigate to the submit page with the Monday of the clicked day's week
+       so the form opens on the correct week. */
+    const dt = new Date(d.year, d.monthIndex, d.day);
+    const jsDay = dt.getDay();
+    const diff = jsDay === 0 ? -6 : 1 - jsDay;
+    dt.setDate(dt.getDate() + diff);
+    const weekStart = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
   };
 
   /* The colour rule shared with the dashboard card: timesheet days draw the

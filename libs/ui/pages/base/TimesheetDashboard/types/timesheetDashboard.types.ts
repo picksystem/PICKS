@@ -38,6 +38,8 @@ export interface DayMenu {
   /** which side of the anchor the menu pops out — day cells open it to the
       left (default), the week edit mark opens it to the right */
   side: 'left' | 'right';
+  /** The week's days, used to compute the Monday when navigating to submit */
+  week?: TimesheetDay[];
 }
 
 export interface TimeOffBalance {
