@@ -102,13 +102,13 @@ const TimesheetDashboard = () => {
     const seen = new Set<string>();
     const fetchPromises: Promise<void>[] = [];
 
-    for (let i = 0; i < totalCells; i++) {
-      const d = new Date(calendarStart);
-      d.setDate(d.getDate() + i);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      const weekStart = `${y}-${m}-${dd}`;
+    for (let w = 0; w < totalCells / 7; w++) {
+      const mondayDate = new Date(calendarStart);
+      mondayDate.setDate(mondayDate.getDate() + w * 7);
+      const jsDay = mondayDate.getDay();
+      const diff = jsDay === 0 ? -6 : 1 - jsDay;
+      mondayDate.setDate(mondayDate.getDate() + diff);
+      const weekStart = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
       if (seen.has(weekStart)) continue;
       seen.add(weekStart);
       setFetchCount((c) => c + 1);
