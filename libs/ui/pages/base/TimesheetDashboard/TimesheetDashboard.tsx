@@ -391,8 +391,9 @@ const TimesheetDashboard = () => {
     </MuiBox>
   );
 
-  /* The card is always the month grid; the eye button opens the full-year
-     Calendar Details page. */
+  /* The month the card shows; the arrows step it. Can't go before Oct 2026. */
+  const isAtMinMonth = viewDate.year < 2026 || (viewDate.year === 2026 && viewDate.monthIndex <= 9);
+
   const periodLabel = `${MONTH_NAMES[viewDate.monthIndex]} ${viewDate.year}`;
 
   return (
@@ -425,10 +426,19 @@ const TimesheetDashboard = () => {
                 spacing={1.5}
                 alignItems='center'
               >
-                <Tooltip title='Previous month' arrow>
-                  <IconButton className={classes.navButton} onClick={() => stepPeriod(-1)}>
-                    <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-                  </IconButton>
+                <Tooltip
+                  title={isAtMinMonth ? 'Cannot go before October 2026' : 'Previous month'}
+                  arrow
+                >
+                  <span>
+                    <IconButton
+                      className={classes.navButton}
+                      onClick={() => stepPeriod(-1)}
+                      disabled={isAtMinMonth}
+                    >
+                      <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+                    </IconButton>
+                  </span>
                 </Tooltip>
                 <Typography className={classes.monthLabel}>{periodLabel}</Typography>
                 <Tooltip title='Next month' arrow>
