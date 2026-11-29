@@ -263,11 +263,15 @@ export class TimesheetService extends BaseService<
       period: periodLabel(sheet.weekStart, this.weekEndOf(sheet.weekStart)),
       status: sheet.status as TimesheetLineStatus,
       submittedOn: sheet.submittedAt
-        ? new Date(sheet.submittedAt).toLocaleDateString('en-GB', {
+        ? `${new Date(sheet.submittedAt).toLocaleDateString('en-GB', {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
-          })
+          })} · ${new Date(sheet.submittedAt).toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true,
+          })}`
         : '—',
       submittedBy: sheet.submittedBy ?? '—',
       approvedBy: sheet.approvedBy ?? '—',

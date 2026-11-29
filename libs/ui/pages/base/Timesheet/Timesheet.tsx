@@ -54,11 +54,7 @@ import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import PercentIcon from '@mui/icons-material/Percent';
 import UndoIcon from '@mui/icons-material/Undo';
-import AssignmentIcon from '@mui/icons-material/Assignment';
-import BusinessCenterIcon from '@mui/icons-material/BusinessCenter';
-import SupervisorAccountIcon from '@mui/icons-material/SupervisorAccount';
-import CorporateFareIcon from '@mui/icons-material/CorporateFare';
-import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import ScheduleIcon from '@mui/icons-material/Schedule';
 import { useNotification, useMediaQuery, useAuth } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 import {
@@ -2117,8 +2113,8 @@ const Timesheet = () => {
     <Box className={classes.container}>
       {isSheetFetching && <Loader text='Loading timesheet...' />}
       <PageHeader
-        title='Timesheet'
-        description='Log your hours per task for the selected week.'
+        title={user ? user.name : 'Timesheet'}
+        description={user?.workLocation ? `${user.workLocation}` : ''}
         className={classes.pageHeader}
       />
 
@@ -2149,93 +2145,22 @@ const Timesheet = () => {
         </Stack>
       </Box>
 
-      {/* ── Employee info cards ────────────────────────────────── */}
-      {user && (
-        <Stack direction='row' spacing={1.5} sx={{ mb: 2, overflowX: 'auto', flexWrap: 'nowrap' }}>
-          {/* Employee */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <Typography sx={{ color: '#2563eb', fontWeight: 700, fontSize: '0.8rem' }}>
-                {(user.firstName?.[0] || '') + (user.lastName?.[0] || '')}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue}>{user.name}</Typography>
-              <Typography className={classes.statCardLabel}>{user.workLocation || '—'}</Typography>
-              <Typography sx={{ fontSize: '0.7rem', color: '#6b7280', mt: 0.25 }}>Employee</Typography>
-            </Box>
+      {/* ── Last submitted card ─────────────────────────────────── */}
+      {approvalHistory.length > 0 && (
+        <Box className={classes.statCardWrapper} sx={{ maxWidth: 320, flex: '0 0 auto' }}>
+          <Box
+            className={classes.statCardIconBox}
+            sx={{ backgroundColor: '#fef3c7', border: '1px solid #fde68a' }}
+          >
+            <ScheduleIcon sx={{ color: '#d97706', fontSize: '1.25rem' }} />
           </Box>
-          {/* Assignment Title(ID) */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <AssignmentIcon sx={{ color: '#6366f1', fontSize: '1.25rem' }} />
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue} sx={{ color: '#6366f1' }}>
-                {user.application || '—'}
-              </Typography>
-              <Typography className={classes.statCardLabel}>Assignment Title(ID)</Typography>
-            </Box>
+          <Box>
+            <Typography className={classes.statCardValue} sx={{ fontSize: '0.85rem' }}>
+              {approvalHistory[0].submittedOn}
+            </Typography>
+            <Typography className={classes.statCardLabel}>Last Submitted</Typography>
           </Box>
-          {/* Timesheet Manager */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <SupervisorAccountIcon sx={{ color: '#2563eb', fontSize: '1.25rem' }} />
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue}>{user.managerName || '—'}</Typography>
-              <Typography className={classes.statCardLabel}>Timesheet Manager</Typography>
-            </Box>
-          </Box>
-          {/* Vendor */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <CorporateFareIcon sx={{ color: '#7c3aed', fontSize: '1.25rem' }} />
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue}>{user.vendor || '—'}</Typography>
-              <Typography className={classes.statCardLabel}>Vendor</Typography>
-            </Box>
-          </Box>
-          {/* Hierarchy */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <AccountTreeIcon sx={{ color: '#7c3aed', fontSize: '1.25rem' }} />
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue}>{user.hierarchy || '—'}</Typography>
-              <Typography className={classes.statCardLabel}>Hierarchy</Typography>
-            </Box>
-          </Box>
-          {/* Sourcing Model */}
-          <Box className={classes.statCardWrapper} sx={{ minWidth: 150, flex: '0 0 auto' }}>
-            <Box
-              className={classes.statCardIconBox}
-              sx={{ backgroundColor: '#eef2ff', border: '1px solid #dde4ff' }}
-            >
-              <BusinessCenterIcon sx={{ color: '#7c3aed', fontSize: '1.25rem' }} />
-            </Box>
-            <Box>
-              <Typography className={classes.statCardValue}>{user.sourcingModel || '—'}</Typography>
-              <Typography className={classes.statCardLabel}>Sourcing Model</Typography>
-            </Box>
-          </Box>
-        </Stack>
+        </Box>
       )}
 
       {/* ── Row 2: full-width period band (Timesheet tab only) ── */}
