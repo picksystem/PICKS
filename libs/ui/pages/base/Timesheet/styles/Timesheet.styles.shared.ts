@@ -44,9 +44,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     marginBottom: theme.spacing(1.5),
     gap: theme.spacing(1),
     flexWrap: 'wrap' as const,
-    /* NOTE: this theme sets xs: 0, so down('xs') compiles to
-       @media (max-width:-0.05px) and NEVER matches — always use
-       down('sm') (<=576.95px) for phone rules in this codebase. */
     [theme.breakpoints.down('sm')]: {
       flexDirection: 'column' as const,
       alignItems: 'flex-start' as const,
@@ -83,6 +80,29 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
 
   topAction: {
     '& .MuiButton-startIcon': { marginRight: theme.spacing(0.75) },
+  },
+
+  /* ── Horizontal info card (icon + label side by side) ─────── */
+  infoCard: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    backgroundColor: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 12,
+    padding: theme.spacing(1.25, 1.5),
+    minWidth: 140,
+    flex: '0 0 auto',
+  },
+
+  infoCardIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 
   /* ── Person / period bar ───────────────────────────────────── */

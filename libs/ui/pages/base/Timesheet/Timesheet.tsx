@@ -54,7 +54,11 @@ import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import PercentIcon from '@mui/icons-material/Percent';
 import UndoIcon from '@mui/icons-material/Undo';
-import ScheduleIcon from '@mui/icons-material/Schedule';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import SupervisorAccountIcon from '@mui/icons-material/SupervisorAccount';
+import CorporateFareIcon from '@mui/icons-material/CorporateFare';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import BusinessCenterIcon from '@mui/icons-material/BusinessCenter';
 import { useNotification, useMediaQuery, useAuth } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 import {
@@ -2145,22 +2149,84 @@ const Timesheet = () => {
         </Stack>
       </Box>
 
-      {/* ── Last submitted card ─────────────────────────────────── */}
-      {approvalHistory.length > 0 && (
-        <Box className={classes.statCardWrapper} sx={{ maxWidth: 320, flex: '0 0 auto' }}>
-          <Box
-            className={classes.statCardIconBox}
-            sx={{ backgroundColor: '#fef3c7', border: '1px solid #fde68a' }}
-          >
-            <ScheduleIcon sx={{ color: '#d97706', fontSize: '1.25rem' }} />
+      {/* ── All cards in one row, equal width (Timesheet tab only) ─ */}
+      {activeTab === 0 && user && (
+        <Stack direction='row' spacing={1.5} sx={{ mb: 2, flexWrap: 'wrap' }}>
+          {/* Last Submitted */}
+          {approvalHistory.length > 0 && (
+            <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+              <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#fef3c7' }}>
+                <ScheduleIcon sx={{ color: '#d97706', fontSize: '1.25rem' }} />
+              </Box>
+              <Box>
+                <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+                  {approvalHistory[0].submittedOn}
+                </Typography>
+                <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Last Submitted</Typography>
+              </Box>
+            </Box>
+          )}
+        {/* Assignment Title(ID) */}
+        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+            <AssignmentIcon sx={{ color: '#6366f1', fontSize: '1.2rem' }} />
           </Box>
           <Box>
-            <Typography className={classes.statCardValue} sx={{ fontSize: '0.85rem' }}>
-              {approvalHistory[0].submittedOn}
+            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#6366f1', lineHeight: 1.2 }}>
+              {user.application || '—'}
             </Typography>
-            <Typography className={classes.statCardLabel}>Last Submitted</Typography>
+            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Assignment Title(ID)</Typography>
           </Box>
         </Box>
+        {/* Timesheet Manager */}
+        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+            <SupervisorAccountIcon sx={{ color: '#2563eb', fontSize: '1.2rem' }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+              {user.managerName || '—'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Timesheet Manager</Typography>
+          </Box>
+        </Box>
+        {/* Vendor */}
+        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+            <CorporateFareIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+              {user.vendor || '—'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Vendor</Typography>
+          </Box>
+        </Box>
+        {/* Hierarchy */}
+        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+            <AccountTreeIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+              {user.hierarchy || '—'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Hierarchy</Typography>
+          </Box>
+        </Box>
+        {/* Sourcing Model */}
+        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+            <BusinessCenterIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+          </Box>
+          <Box>
+            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+              {user.sourcingModel || '—'}
+            </Typography>
+            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Sourcing Model</Typography>
+          </Box>
+        </Box>
+      </Stack>
       )}
 
       {/* ── Row 2: full-width period band (Timesheet tab only) ── */}
