@@ -75,6 +75,21 @@ export interface TimesheetApprovalHistoryItemDto {
   approvedBy: string;
 }
 
+/** One missed-entry range returned to the frontend. */
+export interface MissedEntryResponseDto {
+  id: string;
+  /** e.g. "Missed Timesheet Entry" */
+  title: string;
+  /** e.g. "(10 Sep 2026 to 16 Sep 2026)" */
+  subtitle: string;
+  /** The Monday of the missed week, "YYYY-MM-DD" */
+  weekStart: string;
+  /** Number of consecutive missed working days in this range */
+  dayCount: number;
+  /** Total hours that should have been logged */
+  expectedHours: number;
+}
+
 /* ── Week parameter ── */
 
 /** "YYYY-MM-DD" (ISO, day-1 = Monday) */

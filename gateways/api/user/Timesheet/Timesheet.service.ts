@@ -5,6 +5,7 @@ import { TimesheetRepository } from './Timesheet.repository';
 import {
   CreateTimesheetLineDto,
   GetTimesheetParamsDto,
+  MissedEntryResponseDto,
   SaveTimesheetDto,
   TimesheetApprovalHistoryItemDto,
   TimesheetLineResponseDto,
@@ -271,6 +272,96 @@ export class TimesheetService extends BaseService<
       submittedBy: sheet.submittedBy ?? '—',
       approvedBy: sheet.approvedBy ?? '—',
     }));
+  }
+
+  /** Scan past weeks (up to `lookbackWeeks`) and return ranges of consecutive
+   *  weeks where the user has no timesheet or zero hours on working days.
+   *  Consecutive missed weeks are grouped into a single entry. */
+  async getMissedEntries(
+    userId: number,
+    lookbackWeeks = 12,
+  ): Promise<MissedEntryResponseDto[]> {
+    const today = new Date();
+    // Sunday of the current week — weeks after this are "future" and skipped
+    const currentSunday = new Date(today);
+    currentSunday.setDate(today.getDate() - today.getDay());
+    const sundayStr = `${currentSunday.getFullYear()}-${String(currentSunday.getMonth() + 1).padStart(2, '0')}-${String(currentSunday.getDate()).padStart(2, '0')}`;
+
+    // Collect the past N week starts (Monday, going backwards from last week)
+    const weeks: string[] = [];
+    for (let i = 1; i <= lookbackWeeks; i++) {
+      const d = new Date(currentSunday);
+      d.setDate(d.getDate() - (i * 7) - 6); // go back to the Monday of that week
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      weeks.push(`${y}-${m}-${dd}`);
+    }
+    weeks.reverse(); // oldest first
+
+    // Determine which weeks are "missed"
+    const missed: boolean[] = [];
+    for (const ws of weeks) {
+      const sheet = await this.tsRepo.findByUserAndWeek(userId, ws);
+      if (!sheet || sheet.lines.length === 0) {
+        missed.push(true);
+        continue;
+      }
+      // Check if there are any hours on Mon–Fri
+      const workingHours = sheet.lines.reduce(
+        (sum: number, line: TimesheetLine) =>
+          sum + (line.monday ?? 0) + (line.tuesday ?? 0) + (line.wednesday ?? 0) +
+            (line.thursday ?? 0) + (line.friday ?? 0),
+        0,
+      );
+      missed.push(workingHours === 0);
+    }
+
+    // Group consecutive missed weeks into ranges
+    const ranges: { weekStart: string; weekEnd: string; dayCount: number; expectedHours: number }[] = [];
+    let rangeStart = -1;
+    for (let i = 0; i < missed.length; i++) {
+      if (missed[i]) {
+        if (rangeStart === -1) rangeStart = i;
+      } else {
+        if (rangeStart !== -1) {
+          ranges.push({
+            weekStart: weeks[rangeStart],
+            weekEnd: weeks[i - 1],
+            dayCount: (i - rangeStart) * 5, // 5 working days per week
+            expectedHours: (i - rangeStart) * 40, // 8h × 5 days
+          });
+          rangeStart = -1;
+        }
+      }
+    }
+    if (rangeStart !== -1) {
+      ranges.push({
+        weekStart: weeks[rangeStart],
+        weekEnd: weeks[missed.length - 1],
+        dayCount: (missed.length - rangeStart) * 5,
+        expectedHours: (missed.length - rangeStart) * 40,
+      });
+    }
+
+    return ranges.map((r, idx) => ({
+      id: `missed-${idx}`,
+      title: 'Missed Timesheet Entry',
+      subtitle: `(${this.fmtDate(r.weekStart)} to ${this.fmtDate(r.weekEnd)})`,
+      weekStart: r.weekStart,
+      dayCount: r.dayCount,
+      expectedHours: r.expectedHours,
+    }));
+  }
+
+  private fmtDate(iso: string): string {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
   }
 
   private weekEndOf(weekStart: string): string {

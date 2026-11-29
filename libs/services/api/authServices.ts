@@ -19,6 +19,14 @@ export const authApi = baseApi.injectEndpoints({
       }),
       transformResponse: (response: any) => response,
     }),
+    getMyProfile: builder.query<any, void>({
+      query: () => ({
+        url: '/api/auth',
+        method: 'POST',
+        body: { action: 'get-my-profile' },
+      }),
+      transformResponse: (response: any) => response.data,
+    }),
     // Destroy the server-side session (logout).
     logout: builder.mutation<{ message: string }, void>({
       query: () => ({
@@ -78,4 +86,5 @@ export const {
   useUpdateUserMutation,
   useDeleteUserMutation,
   useChangePasswordMutation,
+  useGetMyProfileQuery,
 } = authApi;
