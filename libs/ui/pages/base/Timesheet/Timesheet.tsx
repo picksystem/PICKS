@@ -54,7 +54,13 @@ import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import PercentIcon from '@mui/icons-material/Percent';
 import UndoIcon from '@mui/icons-material/Undo';
-import { useNotification, useMediaQuery } from '@serviceops/hooks';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import BadgeIcon from '@mui/icons-material/Badge';
+import BusinessIcon from '@mui/icons-material/Business';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import LocationOnIcon from '@mui/icons-material/LocationOn';
+import PersonIcon from '@mui/icons-material/Person';
+import { useNotification, useMediaQuery, useAuth } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 import {
   useGetTimesheetQuery,
@@ -1280,6 +1286,7 @@ const Timesheet = () => {
   const notify = useNotification();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { user } = useAuth();
 
   /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD) so the
      calendar card can deep-link into the submit page for a specific week. */
@@ -2115,6 +2122,91 @@ const Timesheet = () => {
         description='Log your hours per task for the selected week.'
         className={classes.pageHeader}
       />
+
+      {/* ── Employee info bar ────────────────────────────────────── */}
+      {user && (
+        <Box className={classes.infoBar}>
+          {/* Employee */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoAvatar}>
+              <PersonIcon sx={{ fontSize: 18, color: '#fff' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Employee</Typography>
+              <Typography className={classes.infoValue}>{user.name}</Typography>
+              <Typography className={classes.infoSub}>
+                {user.workLocation ? (
+                  <>
+                    <LocationOnIcon sx={{ fontSize: 12 }} /> {user.workLocation}
+                  </>
+                ) : (
+                  '—'
+                )}
+              </Typography>
+            </Box>
+          </Box>
+          {/* Assignment */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoIconBox}>
+              <AssignmentIcon sx={{ fontSize: 18, color: '#6366f1' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Assignment Title(ID)</Typography>
+              <Typography className={classes.infoValue} sx={{ color: '#6366f1' }}>
+                {user.application || '—'}
+              </Typography>
+            </Box>
+          </Box>
+          {/* Timesheet Manager */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoIconBox}>
+              <BadgeIcon sx={{ fontSize: 18, color: '#2563eb' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Timesheet Manager</Typography>
+              <Typography className={classes.infoValue}>
+                {user.managerName || '—'}
+              </Typography>
+            </Box>
+          </Box>
+          {/* Vendor */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoIconBox}>
+              <BusinessIcon sx={{ fontSize: 18, color: '#7c3aed' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Vendor</Typography>
+              <Typography className={classes.infoValue}>
+                {user.vendor || '—'}
+              </Typography>
+            </Box>
+          </Box>
+          {/* Hierarchy */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoIconBox}>
+              <AccountTreeIcon sx={{ fontSize: 18, color: '#7c3aed' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Hierarchy</Typography>
+              <Typography className={classes.infoValue}>
+                {user.hierarchy || user.businessUnit || '—'}
+              </Typography>
+            </Box>
+          </Box>
+          {/* Sourcing Model */}
+          <Box className={classes.infoItem}>
+            <Box className={classes.infoIconBox}>
+              <AccountTreeIcon sx={{ fontSize: 18, color: '#7c3aed' }} />
+            </Box>
+            <Box className={classes.infoContent}>
+              <Typography className={classes.infoLabel}>Sourcing Model</Typography>
+              <Typography className={classes.infoValue}>
+                {user.sourcingModel || user.source || '—'}
+              </Typography>
+            </Box>
+          </Box>
+        </Box>
+      )}
 
       {/* ── Row 1: tabs (left) + actions (right) ─────────────── */}
       <Box className={classes.topBar}>

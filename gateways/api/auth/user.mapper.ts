@@ -82,6 +82,9 @@ export function toUserDto(user: Record<string, unknown>): IAuthUser {
     slaExceptionGroup: str(user.slaExceptionGroup),
     application: str(user.application),
     applicationLead: str(user.applicationLead),
+    vendor: str(user.vendor),
+    hierarchy: str(user.hierarchy),
+    sourcingModel: str(user.sourcingModel),
 
     // Activity
     lastActivityAt: toIso(user.lastActivityAt),

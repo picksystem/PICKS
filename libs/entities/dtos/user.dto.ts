@@ -69,6 +69,9 @@ export interface IUserDto {
   slaExceptionGroup: string | null;
   application: string | null;
   applicationLead: string | null;
+  vendor: string | null;
+  hierarchy: string | null;
+  sourcingModel: string | null;
 
   // Activity
   lastActivityAt: string | null;

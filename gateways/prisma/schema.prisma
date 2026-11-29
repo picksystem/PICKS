@@ -342,6 +342,9 @@ model User {
   consultantProfileUpdated Boolean   @default(false)
   slaWorkingCalendar       String?
   slaExceptionGroup        String?
+  vendor                   String?
+  hierarchy                String?
+  sourcingModel            String?
   application              String?
   applicationLead          String?
   createdAt                DateTime  @default(now())
