@@ -385,6 +385,7 @@ const TimesheetDashboard = () => {
         className={cx(classes.dayCell, statusClass, bgClass)}
         sx={{
           cursor: 'default',
+          position: 'relative',
           ...(fullDay ? { backgroundColor: `${STATUS_COLORS[status]}1f` } : null),
         }}
       >
@@ -408,6 +409,9 @@ const TimesheetDashboard = () => {
             ))}
           </MuiBox>
         )}
+
+        {/* today grey marker line — sits at the bottom of the cell */}
+        {isToday(d) && !fullDay && <MuiBox className={classes.todayMarkerLine} />}
       </MuiBox>
     );
   };
@@ -569,6 +573,11 @@ const TimesheetDashboard = () => {
           {renderMonthView()}
 
           <MuiBox className={classes.legend}>
+            {/* today marker */}
+            <MuiBox className={classes.legendItem}>
+              <span className={classes.legendLine} style={{ backgroundColor: '#94a3b8' }} />
+              Today
+            </MuiBox>
             {/* timesheet days — the line-level colours */}
             {[
               { label: 'Draft', color: STATUS_COLORS.draft },

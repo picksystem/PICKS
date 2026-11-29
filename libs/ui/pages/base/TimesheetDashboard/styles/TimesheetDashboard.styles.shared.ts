@@ -252,6 +252,8 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     minHeight: 68,
     padding: theme.spacing(0.5, 0.75),
     background: '#fff',
+    display: 'flex',
+    flexDirection: 'column',
     '&:nth-child(7n)': { borderRight: 'none' },
   },
 
@@ -302,7 +304,15 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   todayBg: {
-    backgroundColor: 'rgba(37,99,235,0.06)',
+    backgroundColor: '#f1f5f9',
+  },
+
+  /* 2px grey line under today's cell in the calendar grid */
+  todayMarkerLine: {
+    height: 2,
+    backgroundColor: '#94a3b8',
+    borderRadius: 1,
+    marginTop: 'auto',
   },
 
   /* ── Legend ──────────────────────────────────────────────────── */

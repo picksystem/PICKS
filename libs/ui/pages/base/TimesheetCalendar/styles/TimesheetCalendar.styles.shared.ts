@@ -2,6 +2,7 @@ import { Theme } from '@mui/material/styles';
 import { CSSObject } from 'tss-react';
 
 const NAVY = '#1e2a5e';
+const TODAY_GRAY = '#94a3b8';
 
 export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   container: {
@@ -299,11 +300,18 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     pointerEvents: 'none' as const,
   },
 
-  /* today's cell gets a ring so it stands out from the tinted statuses */
+  /* today's cell gets a dark grey fill so it stands out from the tinted statuses */
   dayCellToday: {
-    outline: `2px solid ${NAVY}`,
-    outlineOffset: -1,
+    backgroundColor: '#e2e8f0',
     fontWeight: 800,
+    color: '#1e293b',
+  },
+
+  /* the 2px grey line that marks "today" in the year and week views */
+  todayLine: {
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: TODAY_GRAY,
   },
 
   /* ── Week view: seven wide day cards for the selected week ── */
@@ -443,10 +451,9 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   monthWideDayNumberToday: {
-    color: NAVY,
+    backgroundColor: '#e2e8f0',
+    color: '#1e293b',
     fontWeight: 800,
-    outline: `2px solid ${NAVY}`,
-    outlineOffset: -1,
     borderRadius: 3,
   },
 

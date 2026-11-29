@@ -242,97 +242,6 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
       submitDisabled={!startDate || !selected || isLoading}
       maxWidth='sm'
     >
-      {/* Leave type — required searchable field (same pattern as the
-          Service Line / Application / Queue fields in the reference
-          dialog). */}
-      <Box sx={{ position: 'relative' }}>
-        <TextField
-          label='Leave type'
-          placeholder='Search leave types...'
-          value={typeInput}
-          onChange={(e) => {
-            setTypeInput(e.target.value);
-            setTypeOptionsOpen(true);
-          }}
-          onFocus={() => setTypeOptionsOpen(true)}
-          onBlur={() => setTimeout(() => setTypeOptionsOpen(false), 200)}
-          fullWidth
-          size='small'
-          required
-          slotProps={{
-            input: {
-              endAdornment: (
-                <InputAdornment position='end'>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    {typeInput ? (
-                      <ClearIcon
-                        onClick={handleTypeClear}
-                        sx={{ fontSize: 18, color: 'text.primary', cursor: 'pointer' }}
-                      />
-                    ) : (
-                      <SearchIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
-                    )}
-                  </Box>
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
-        {typeOptionsOpen && filteredTypes.length > 0 && (
-          <Paper
-            elevation={4}
-            sx={{
-              position: 'absolute',
-              top: '100%',
-              left: 0,
-              right: 0,
-              zIndex: 1000,
-              mt: 0,
-              maxHeight: 280,
-              overflow: 'auto',
-            }}
-          >
-            <List dense disablePadding>
-              {filteredTypes.map((t) => (
-                <ListItem key={t} disablePadding>
-                  <ListItemButton
-                    onClick={() => handleTypeSelect(t)}
-                    sx={{
-                      py: 1,
-                      px: 1.5,
-                      '&:hover': { bgcolor: alpha(APPROVED_ESTIMATES_ACCENT, 0.08) },
-                    }}
-                  >
-                    <ListItemText
-                      primary={t}
-                      primaryTypographyProps={{ fontSize: '0.84rem', noWrap: true }}
-                    />
-                  </ListItemButton>
-                </ListItem>
-              ))}
-            </List>
-          </Paper>
-        )}
-      </Box>
-
-      {/* Dates — the same Configuration DatePickerField used across the
-          Configuration form dialogs (one-day leave when the end is left
-          blank). */}
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: { xs: 'column', sm: 'row' },
-          gap: 2,
-        }}
-      >
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <DatePickerField label='Start date' value={startDate} onChange={setStartDate} required />
-        </Box>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <DatePickerField label='End date (optional)' value={endDate} onChange={setEndDate} />
-        </Box>
-      </Box>
-
       {/* ── Leave balance: the selected type's terms + the before / entered
           / after math for the dates chosen ── */}
       {selected && (
@@ -562,6 +471,97 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
           </Box>
         </Paper>
       )}
+
+      {/* Leave type — required searchable field (same pattern as the
+          Service Line / Application / Queue fields in the reference
+          dialog). */}
+      <Box sx={{ position: 'relative' }}>
+        <TextField
+          label='Leave type'
+          placeholder='Search leave types...'
+          value={typeInput}
+          onChange={(e) => {
+            setTypeInput(e.target.value);
+            setTypeOptionsOpen(true);
+          }}
+          onFocus={() => setTypeOptionsOpen(true)}
+          onBlur={() => setTimeout(() => setTypeOptionsOpen(false), 200)}
+          fullWidth
+          size='small'
+          required
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position='end'>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                    {typeInput ? (
+                      <ClearIcon
+                        onClick={handleTypeClear}
+                        sx={{ fontSize: 18, color: 'text.primary', cursor: 'pointer' }}
+                      />
+                    ) : (
+                      <SearchIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
+                    )}
+                  </Box>
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        {typeOptionsOpen && filteredTypes.length > 0 && (
+          <Paper
+            elevation={4}
+            sx={{
+              position: 'absolute',
+              top: '100%',
+              left: 0,
+              right: 0,
+              zIndex: 1000,
+              mt: 0,
+              maxHeight: 280,
+              overflow: 'auto',
+            }}
+          >
+            <List dense disablePadding>
+              {filteredTypes.map((t) => (
+                <ListItem key={t} disablePadding>
+                  <ListItemButton
+                    onClick={() => handleTypeSelect(t)}
+                    sx={{
+                      py: 1,
+                      px: 1.5,
+                      '&:hover': { bgcolor: alpha(APPROVED_ESTIMATES_ACCENT, 0.08) },
+                    }}
+                  >
+                    <ListItemText
+                      primary={t}
+                      primaryTypographyProps={{ fontSize: '0.84rem', noWrap: true }}
+                    />
+                  </ListItemButton>
+                </ListItem>
+              ))}
+            </List>
+          </Paper>
+        )}
+      </Box>
+
+      {/* Dates — the same Configuration DatePickerField used across the
+          Configuration form dialogs (one-day leave when the end is left
+          blank). */}
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', sm: 'row' },
+          gap: 2,
+        }}
+      >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <DatePickerField label='Start date' value={startDate} onChange={setStartDate} required />
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <DatePickerField label='End date (optional)' value={endDate} onChange={setEndDate} />
+        </Box>
+      </Box>
 
       {/* Your wish / reason — the Configuration RichTextEditor */}
       <Box sx={{ borderRadius: 1 }}>

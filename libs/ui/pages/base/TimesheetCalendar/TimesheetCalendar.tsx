@@ -187,19 +187,41 @@ const TimesheetCalendar = () => {
                     }`}
                     onClick={() => openDay(cell)}
                     sx={{
-                      /* timesheet days: plain cell + the thick status line;
-                       PTO / holiday: the full-day tint; nothing else: blank */
-                      ...(fill
-                        ? { backgroundColor: fill }
-                        : {
-                            backgroundColor: '#f8fafc',
-                            ...(line ? { borderBottom: `4px solid ${line}` } : null),
-                          }),
+                      display: 'flex',
+                      flexDirection: 'column',
+                      backgroundColor: today ? '#e2e8f0' : fill ? fill : '#f8fafc',
                       color: isEntry ? '#1e293b' : '#94a3b8',
                       fontWeight: isEntry ? 700 : 400,
                     }}
                   >
-                    {cell.day}
+                    <Box
+                      sx={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {cell.day}
+                    </Box>
+                    {/* status line (if any) */}
+                    {line && (
+                      <Box
+                        sx={{
+                          height: 4,
+                          borderRadius: '2px 2px 0 0',
+                          backgroundColor: line,
+                        }}
+                      />
+                    )}
+                    {/* "today" grey marker — always shows on today's cell */}
+                    <Box
+                      sx={{
+                        height: 2,
+                        backgroundColor: '#94a3b8',
+                        borderRadius: 1,
+                      }}
+                    />
                   </MuiBox>
                 );
               })}
@@ -244,7 +266,13 @@ const TimesheetCalendar = () => {
               key={`${cell.year}-${cell.monthIndex}-${cell.day}`}
               className={cx(classes.monthWideCell, dimmed && classes.matchDim)}
               onClick={() => openDay(cell)}
-              sx={fill ? { backgroundColor: fill } : null}
+              sx={
+                fill && !today
+                  ? { backgroundColor: fill }
+                  : today
+                    ? { backgroundColor: '#e2e8f0' }
+                    : null
+              }
             >
               <Typography
                 className={cx(classes.monthWideDayNumber, today && classes.monthWideDayNumberToday)}
@@ -264,18 +292,18 @@ const TimesheetCalendar = () => {
               ) : cell.status === 'rejected' ? (
                 <Typography className={classes.monthWideTime}>Rejected — refill entry</Typography>
               ) : null}
-              {/* the dashboard card's status line, thickened (4px) and drawn
-                 only on timesheet days — full-day statuses use the fill */}
+              {/* status line (if any) */}
               {line && (
                 <MuiBox
                   sx={{
                     height: 4,
                     borderRadius: 2,
                     backgroundColor: line,
-                    marginTop: 'auto',
                   }}
                 />
               )}
+              {/* "today" grey marker line */}
+              {today && <MuiBox className={classes.todayLine} />}
             </MuiBox>
           );
         })}
@@ -329,12 +357,12 @@ const TimesheetCalendar = () => {
                   </Typography>
                 )}
               </MuiBox>
-              {/* the status line under the card — drawn only on timesheet
-               days; full-day states rely on the fill, colourless ones on
-               nothing */}
+              {/* status line (if any) */}
               {line && (
                 <MuiBox className={classes.weekStatusRule} style={{ backgroundColor: line }} />
               )}
+              {/* today grey marker */}
+              {isToday(d.year, d.monthIndex, d.day) && <MuiBox className={classes.todayLine} />}
             </MuiBox>
           );
         })}

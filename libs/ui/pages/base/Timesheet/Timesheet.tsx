@@ -1066,7 +1066,7 @@ const CenteredCheckbox = ({
 const MobileLineCard = ({
   line,
   week,
-  sheetStatus,
+  sheetLockedForEdit,
   selected,
   onToggleSelect,
   updateLine,
@@ -1082,7 +1082,7 @@ const MobileLineCard = ({
 }: {
   line: TimesheetLine;
   week: DayEntry[];
-  sheetStatus: string;
+  sheetLockedForEdit: boolean;
   selected: boolean;
   onToggleSelect: () => void;
   updateLine: (id: string, patch: Partial<TimesheetLine>) => void;
@@ -1097,7 +1097,8 @@ const MobileLineCard = ({
   limitExceeded: Set<string>;
 }) => {
   const lineTotal = week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
-  const isLocked = sheetStatus !== 'open';
+  const lineStatus = line.status;
+  const isLocked = sheetLockedForEdit;
   return (
     <Box className={classes.mobileLineCard}>
       {/* ── head: checkbox + status · client / task · total ── */}
@@ -1109,9 +1110,9 @@ const MobileLineCard = ({
             size='small'
             className={classes.checkbox}
           />
-          <Tooltip title={statusLabel(sheetStatus).label}>
+          <Tooltip title={statusLabel(lineStatus).label}>
             <Box sx={{ display: 'inline-flex' }}>
-              <StatusDot style={{ backgroundColor: statusColor(sheetStatus) }} />
+              <StatusDot style={{ backgroundColor: statusColor(lineStatus) }} />
             </Box>
           </Tooltip>
         </Box>
@@ -1260,11 +1261,7 @@ const MobileLineCard = ({
               />
             </IconButton>
           </Tooltip>
-          <Tooltip
-            title={
-              sheetStatus !== 'open' ? 'Sheet is locked — withdraw to edit' : 'Remove this line'
-            }
-          >
+          <Tooltip title={isLocked ? 'Sheet is locked — withdraw to edit' : 'Remove this line'}>
             <IconButton
               size='small'
               className={classes.actionIconButton}
@@ -1942,7 +1939,7 @@ const Timesheet = () => {
     }
     const payload: ISaveTimesheetInput = {
       weekStart,
-      status: 'pending' as ITimesheetStatus,
+      status: 'draft' as ITimesheetStatus,
       externalNote: weekExternalNote || null,
       internalNote: weekInternalNote || null,
       lines: filled.map(toSaveLine),
@@ -1950,7 +1947,7 @@ const Timesheet = () => {
     expectReseed.current = true;
     saveTimesheet(payload)
       .unwrap()
-      .then(() => notify.success('Timesheet saved'))
+      .then(() => notify.success('Timesheet saved as draft'))
       .catch(() => notify.error('Timesheet could not be saved'));
   };
 
@@ -2159,74 +2156,98 @@ const Timesheet = () => {
                 <ScheduleIcon sx={{ color: '#d97706', fontSize: '1.25rem' }} />
               </Box>
               <Box>
-                <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
+                <Typography
+                  sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}
+                >
                   {approvalHistory[0].submittedOn}
                 </Typography>
-                <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Last Submitted</Typography>
+                <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                  Last Submitted
+                </Typography>
               </Box>
             </Box>
           )}
-        {/* Assignment Title(ID) */}
-        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
-          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
-            <AssignmentIcon sx={{ color: '#6366f1', fontSize: '1.2rem' }} />
+          {/* Assignment Title(ID) */}
+          <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+            <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+              <AssignmentIcon sx={{ color: '#6366f1', fontSize: '1.2rem' }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#6366f1', lineHeight: 1.2 }}
+              >
+                {user.application || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                Assignment Title(ID)
+              </Typography>
+            </Box>
           </Box>
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#6366f1', lineHeight: 1.2 }}>
-              {user.application || '—'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Assignment Title(ID)</Typography>
+          {/* Timesheet Manager */}
+          <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+            <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+              <SupervisorAccountIcon sx={{ color: '#2563eb', fontSize: '1.2rem' }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}
+              >
+                {user.managerName || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                Timesheet Manager
+              </Typography>
+            </Box>
           </Box>
-        </Box>
-        {/* Timesheet Manager */}
-        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
-          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
-            <SupervisorAccountIcon sx={{ color: '#2563eb', fontSize: '1.2rem' }} />
+          {/* Vendor */}
+          <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+            <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+              <CorporateFareIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}
+              >
+                {user.vendor || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                Vendor
+              </Typography>
+            </Box>
           </Box>
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
-              {user.managerName || '—'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Timesheet Manager</Typography>
+          {/* Hierarchy */}
+          <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+            <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+              <AccountTreeIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}
+              >
+                {user.hierarchy || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                Hierarchy
+              </Typography>
+            </Box>
           </Box>
-        </Box>
-        {/* Vendor */}
-        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
-          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
-            <CorporateFareIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+          {/* Sourcing Model */}
+          <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
+            <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
+              <BusinessCenterIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
+            </Box>
+            <Box>
+              <Typography
+                sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}
+              >
+                {user.sourcingModel || '—'}
+              </Typography>
+              <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>
+                Sourcing Model
+              </Typography>
+            </Box>
           </Box>
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
-              {user.vendor || '—'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Vendor</Typography>
-          </Box>
-        </Box>
-        {/* Hierarchy */}
-        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
-          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
-            <AccountTreeIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
-          </Box>
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
-              {user.hierarchy || '—'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Hierarchy</Typography>
-          </Box>
-        </Box>
-        {/* Sourcing Model */}
-        <Box className={classes.statCardWrapper} sx={{ flex: 1, minWidth: 140 }}>
-          <Box className={classes.statCardIconBox} sx={{ backgroundColor: '#eef2ff' }}>
-            <BusinessCenterIcon sx={{ color: '#7c3aed', fontSize: '1.2rem' }} />
-          </Box>
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: '#111827', lineHeight: 1.2 }}>
-              {user.sourcingModel || '—'}
-            </Typography>
-            <Typography sx={{ fontSize: '0.78rem', color: '#6b7280', mt: 0.2 }}>Sourcing Model</Typography>
-          </Box>
-        </Box>
-      </Stack>
+        </Stack>
       )}
 
       {/* ── Row 2: full-width period band (Timesheet tab only) ── */}
@@ -2393,7 +2414,7 @@ const Timesheet = () => {
                     key={line.id}
                     line={line}
                     week={week}
-                    sheetStatus={sheet?.status ?? 'open'}
+                    sheetLockedForEdit={sheetLockedForEdit}
                     selected={!!selectedLineIds[line.id]}
                     onToggleSelect={() => toggleSelectLine(line.id)}
                     updateLine={updateLine}
