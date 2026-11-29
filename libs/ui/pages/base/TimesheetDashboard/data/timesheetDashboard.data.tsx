@@ -65,7 +65,13 @@ export const statusFor = (
  *   the empty state — the user must re-fill and re-submit before hours
  *   show again. */
 export const timesFor = (status: DayStatus): string[] => {
-  if (status !== 'draft' && status !== 'pending' && status !== 'approved' && status !== 'missed') {
+  if (
+    status !== 'draft' &&
+    status !== 'pending' &&
+    status !== 'approved' &&
+    status !== 'missed' &&
+    status !== 'submitted'
+  ) {
     return [];
   }
   return [];

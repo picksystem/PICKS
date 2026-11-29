@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLocation } from 'react-router-dom';
 import { Box, Typography, IconButton, PageHeader, Tooltip, Loader } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
@@ -89,8 +89,19 @@ const TimesheetDashboard = () => {
   /* Earliest editable date — timesheet data starts from October 2026. */
   const MIN_DATE_STR = '2026-10-01';
 
+  /* Refetch trigger — incremented on window focus so returning from the
+     submit page refreshes the calendar with the latest timesheet status. */
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const onFocus = () => setRefreshTick((t) => t + 1);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+
   /* Fetch every week that touches the displayed month so the calendar shows
-     real hours when the API has data. Runs once per month change. */
+     real hours when the API has data. Re-fires on month change AND when
+     the window regains focus (e.g. after submitting a timesheet). */
   useEffect(() => {
     const { year } = viewDate;
     const { monthIndex } = viewDate;
@@ -103,7 +114,7 @@ const TimesheetDashboard = () => {
     const seen = new Set<string>();
     const fetchPromises: Promise<void>[] = [];
 
-    for (let w = 0; w < totalCells / 7; w++) {
+    for (let w = 0; w <= totalCells / 7; w++) {
       const mondayDate = new Date(calendarStart);
       mondayDate.setDate(mondayDate.getDate() + w * 7);
       const jsDay = mondayDate.getDay();
@@ -126,9 +137,10 @@ const TimesheetDashboard = () => {
             const statusMap: Record<string, DayStatus> = {
               approved: 'approved',
               submitted: 'pending',
+              pending: 'pending',
               draft: 'draft',
               open: 'draft',
-              rejected: 'none', // rejected days show no colour
+              rejected: 'none',
             };
             const dayStatus = statusMap[sheetStatus] || 'draft';
             for (const line of sheet.lines) {
@@ -181,7 +193,7 @@ const TimesheetDashboard = () => {
     return () => {
       // no cleanup needed — RTK Query handles dedup
     };
-  }, [viewDate.year, viewDate.monthIndex, triggerGetTimesheet]);
+  }, [viewDate.year, viewDate.monthIndex, refreshTick, triggerGetTimesheet]);
 
   const approvalsBase =
     appRole === 'user' ? UserPath.TIMESHEET_APPROVALS : BasePath.TIMESHEET_APPROVALS;

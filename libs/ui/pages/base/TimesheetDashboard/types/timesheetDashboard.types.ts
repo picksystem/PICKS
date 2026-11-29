@@ -11,9 +11,10 @@
  */
 export type DayStatus =
   | 'draft'
+  | 'pending'
+  | 'submitted'
   | 'approved'
   | 'missed'
-  | 'pending'
   | 'pto'
   | 'holiday'
   | 'rejected'
