@@ -41,11 +41,11 @@ export const MONTH_NAMES = [
 export const STATUS_COLORS: Record<DayStatus, string> = {
   draft: '#2563eb',
   pending: '#d97706',
+  submitted: '#d97706',
   approved: '#008a00',
   missed: '#d32029',
   pto: '#008a00',
   holiday: '#7c3aed',
-  /* neutral on purpose: a rejected leave day looks like "no entry" */
   rejected: '#e2e8f0',
   none: '#e2e8f0',
 };
@@ -56,6 +56,7 @@ export const FULL_DAY_STATUSES: Record<string, boolean> = { pto: true, holiday: 
 export const STATUS_LABELS: Record<DayStatus, string> = {
   draft: 'Draft',
   pending: 'Pending for Approval',
+  submitted: 'Submitted',
   approved: 'Approved',
   missed: 'Missed Entry',
   pto: 'PTO',
