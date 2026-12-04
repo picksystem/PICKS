@@ -5,6 +5,7 @@ import dailyHoursRoutes from './DailyHours/DailyHours.routes';
 import configurationRoutes from './Configuration/Configuration.routes';
 import ticketTypeRoutes from './TicketType/TicketType.routes';
 import customFieldRoutes from './CustomField/CustomField.routes';
+import knowledgeBaseRoutes from './KnowledgeBase/KnowledgeBase.routes';
 import { ADMIN_PATHS } from '@serviceops/constants';
 
 /**
@@ -22,6 +23,7 @@ export function buildAdminRouter(ticketRouter?: Router): Router {
   router.use(`/${ADMIN_PATHS.CONFIGURATION}`, configurationRoutes);
   router.use(`/${ADMIN_PATHS.TICKET_TYPE}`, ticketTypeRoutes);
   router.use(`/${ADMIN_PATHS.CUSTOM_FIELD}`, customFieldRoutes);
+  router.use(`/${ADMIN_PATHS.KNOWLEDGE_BASE}`, knowledgeBaseRoutes);
 
   if (ticketRouter) {
     router.use(`/${ADMIN_PATHS.TICKETS}`, ticketRouter);

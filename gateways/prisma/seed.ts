@@ -245,7 +245,7 @@ async function createTables() {
       "mustResetPassword" BOOLEAN NOT NULL DEFAULT false,
       "otp" TEXT,
       "otpExpiresAt" TIMESTAMP(3),
-      "otpIsUsed" BOOLEAN DEFAULT false,
+      "otpIsUsed" BOOLEAN NOT NULL DEFAULT false,
       "failedLoginAttempts" INTEGER NOT NULL DEFAULT 0,
       "lockedUntil" TIMESTAMP(3),
       "lastLoginAt" TIMESTAMP(3),
@@ -265,6 +265,10 @@ async function createTables() {
       "slaExceptionGroup" TEXT,
       "application" TEXT,
       "applicationLead" TEXT,
+      "vendor" TEXT,
+      "hierarchy" TEXT,
+      "sourcingModel" TEXT,
+      "createdBy" TEXT,
       "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
@@ -291,6 +295,17 @@ async function createTables() {
       "ipAddress" TEXT,
       "device" TEXT,
       "userAgent" TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS "KnowledgeBaseArticle" (
+      "id" SERIAL PRIMARY KEY,
+      "title" TEXT NOT NULL,
+      "description" TEXT,
+      "category" TEXT,
+      "status" TEXT NOT NULL DEFAULT 'published',
+      "createdBy" TEXT,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
 
@@ -321,6 +336,7 @@ async function clearAndSeed() {
     DELETE FROM "LoginLog";
     DELETE FROM "UserChangeLog";
     DELETE FROM "User";
+    DELETE FROM "KnowledgeBaseArticle";
     ALTER SEQUENCE "User_id_seq" RESTART WITH 1;
     ALTER SEQUENCE "UserChangeLog_id_seq" RESTART WITH 1;
     ALTER SEQUENCE "LoginLog_id_seq" RESTART WITH 1;
@@ -462,6 +478,47 @@ async function clearAndSeed() {
       createdAt: now,
       updatedAt: now,
     },
+  });
+
+  // Seed knowledge base articles for the header global search
+  await (prisma as any).knowledgeBaseArticle.createMany({
+    data: [
+      {
+        title: 'How to Create a Ticket',
+        description:
+          'Open the Create Ticket page, pick a ticket type, fill in the title and description, assign it and submit.',
+        category: 'Tickets',
+        status: 'published',
+      },
+      {
+        title: 'Submitting Your Timesheet',
+        description:
+          'Open the Timesheet Submit page, add rows with client/project/task, set daily hours and submit.',
+        category: 'Timesheet',
+        status: 'published',
+      },
+      {
+        title: 'Applying for Leave',
+        description:
+          'Go to Personal Time Off, click Apply Leave, choose the leave type and dates, then submit for manager approval.',
+        category: 'Leave',
+        status: 'published',
+      },
+      {
+        title: 'Password Reset Process',
+        description:
+          'Use the Forgot Password link on the sign-in page. Enter your email to receive an OTP, verify it, and set a new password.',
+        category: 'Account',
+        status: 'published',
+      },
+      {
+        title: 'Approving Timesheets',
+        description:
+          'Navigate to Timesheet Approvals, review pending entries, use the Action field to approve or reject in-cell.',
+        category: 'Timesheet',
+        status: 'published',
+      },
+    ],
   });
 
   // Seed per-user leave balances + a few submitted/approved requests so the

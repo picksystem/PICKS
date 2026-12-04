@@ -24,7 +24,7 @@ export type SearchResult =
       status: string;
       ticketType: string;
     }
-  | { type: 'kb'; id: number; title: string; description: string; category?: string | null };
+  | { type: 'kb'; id: number; title: string; description: string | null; category?: string | null };
 
 export interface SearchBarProps {
   value: string;

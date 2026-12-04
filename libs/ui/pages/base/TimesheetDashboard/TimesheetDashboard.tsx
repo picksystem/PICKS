@@ -1,5 +1,4 @@
 import { useMemo, useState, useEffect } from 'react';
-import { useSearchParams, useLocation } from 'react-router-dom';
 import { Box, Typography, IconButton, PageHeader, Tooltip, Loader } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';

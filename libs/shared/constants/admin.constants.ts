@@ -10,4 +10,5 @@ export enum ADMIN_PATHS {
   ADMIN_CONTROLS = 'controls',
   TICKETS = 'tickets',
   CONFIGURATION = 'configuration',
+  KNOWLEDGE_BASE = 'knowledge-base',
 }

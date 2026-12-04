@@ -22,7 +22,7 @@ type Ticket = {
 type KBArticle = {
   id: number;
   title: string;
-  description: string;
+  description: string | null;
   category?: string | null;
 };
 
@@ -35,7 +35,7 @@ type SearchResult =
       status: string;
       ticketType: string;
     }
-  | { type: 'kb'; id: number; title: string; description: string; category?: string | null };
+  | { type: 'kb'; id: number; title: string; description: string | null; category?: string | null };
 
 const TICKET_TYPE_PATH_SEGMENT: Record<TicketType, string> = {
   incident: 'incident',

@@ -500,6 +500,19 @@ model AdminNotFound {
   age  Int
 }
 
+model KnowledgeBaseArticle {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String?
+  category    String?
+  status      String    @default("published")
+  createdBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("KnowledgeBaseArticle")
+}
+
 model AdminServiceRequest {
   id                            Int                             @id @default(autoincrement())
   number                        String                          @unique
