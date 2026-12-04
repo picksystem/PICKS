@@ -86,20 +86,16 @@ const TimesheetCalendar = () => {
       );
       return;
     }
-    /* Navigate to the submit page with both the Sunday (for display,
-       matching the calendar row) and the Monday (for the API). */
+    /* Navigate to the submit page for the API week (Monday anchor) that
+       CONTAINS the clicked day: Sat → 5 days back, Sun → 6 days back,
+       Mon–Fri → their own week's Monday. (The submit page's header reads
+       the Monday week; displayStart was dropped with ServiceOps-209.) */
     const dt = new Date(d.year, d.monthIndex, d.day);
-    const jsDay = dt.getDay();
-    const diff = jsDay === 0 ? 0 : -jsDay; // shift to Sunday
-    const displayDate = new Date(dt);
-    displayDate.setDate(displayDate.getDate() + diff);
-    const displayStart = `${displayDate.getFullYear()}-${String(displayDate.getMonth() + 1).padStart(2, '0')}-${String(displayDate.getDate()).padStart(2, '0')}`;
-    const mondayDate = new Date(displayDate);
-    mondayDate.setDate(mondayDate.getDate() + 1);
-    const weekStart = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-    navigateToPath(
-      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}&displayStart=${displayStart}`,
-    );
+    const w = dt.getDay();
+    const diff = w === 0 ? -6 : w === 6 ? -5 : 1 - w;
+    dt.setDate(dt.getDate() + diff);
+    const weekStart = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
   };
 
   /* The colour rule shared with the dashboard card: timesheet days draw the

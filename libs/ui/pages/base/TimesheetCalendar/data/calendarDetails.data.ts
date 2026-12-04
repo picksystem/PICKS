@@ -9,11 +9,12 @@ import { timesFor } from '../../TimesheetDashboard/data/timesheetDashboard.data'
  * each day's status tinted the same way the dashboard's cards are.
  */
 
-/** Sunday-first weekday initials for the compact header row. */
-export const WEEKDAY_INITIALS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+/** Saturday-first weekday initials for the compact header row (matches the
+    dashboard card and the timesheet submit page). */
+export const WEEKDAY_INITIALS = ['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'];
 
 /** Full weekday names for the wide header row on larger screens. */
-export const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const WEEKDAY_NAMES = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 /** Month names, indexed 0-11. */
 export const MONTH_NAMES = [
@@ -73,7 +74,7 @@ export interface CalendarMonth {
   /** Days that carry any status other than 'none'. */
   entryCount: number;
   statusCounts: Partial<Record<DayStatus, number>>;
-  /** Padded Sunday-first cells; `null` before the 1st. */
+  /** Padded Saturday-first cells (rows run Sat → Fri); `null` before the 1st. */
   cells: (TimesheetDay | null)[];
 }
 
@@ -84,7 +85,8 @@ const statusFor = (
   day: number,
 ): DayStatus => statusByMonth[`${year}-${monthIndex}`]?.[day] ?? 'none';
 
-/** Build one month block, padded to whole weeks, Sunday first. */
+/** Build one month block, padded to whole weeks, Saturday first (rows run
+    Sat → Fri, matching the dashboard card and the timesheet submit page). */
 export const buildCalendarMonth = (
   year: number,
   monthIndex: number,
@@ -95,7 +97,9 @@ export const buildCalendarMonth = (
   const statusCounts: Partial<Record<DayStatus, number>> = {};
   let entryCount = 0;
 
-  const cells: (TimesheetDay | null)[] = Array.from({ length: first.getDay() }, () => null);
+  /* Cells before the 1st to reach its Saturday (0 = the 1st is a Saturday). */
+  const leadingCells = (first.getDay() + 1) % 7;
+  const cells: (TimesheetDay | null)[] = Array.from({ length: leadingCells }, () => null);
 
   for (let d = 1; d <= daysInMonth; d++) {
     const status = statusFor(statusByMonth, year, monthIndex, d);
@@ -111,7 +115,7 @@ export const buildCalendarMonth = (
       inMonth: true,
       status,
       monthIndex,
-      dayOfWeek: (first.getDay() + d - 1) % 7,
+      dayOfWeek: (new Date(year, monthIndex, d).getDay() + 1) % 7,
     });
   }
 
@@ -150,8 +154,8 @@ export const buildCalendarWideMonth = (
   return block;
 };
 
-/** Seven days (Sunday-first) around `day`, spanning months when the week
- * crosses a boundary. Out-of-week days carry no status. */
+/** Seven days (Saturday-first, Sat → Fri) around `day`, spanning months
+ * when the week crosses a boundary. Out-of-week days carry no status. */
 export const buildCalendarWeek = (
   year: number,
   monthIndex: number,
@@ -159,7 +163,9 @@ export const buildCalendarWeek = (
   statusByMonth: Record<string, Record<number, DayStatus>>,
 ): TimesheetDay[] => {
   const anchor = new Date(year, monthIndex, day);
-  const start = new Date(year, monthIndex, day - anchor.getDay());
+  /* Back to the row's Saturday: (getDay() + 1) % 7 is the offset of the
+     day from its Saturday (0 = the day itself is a Saturday). */
+  const start = new Date(year, monthIndex, day - ((anchor.getDay() + 1) % 7));
 
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
@@ -174,7 +180,7 @@ export const buildCalendarWeek = (
       status,
       times: timesFor(status),
       monthIndex: dMonth,
-      dayOfWeek: d.getDay(),
+      dayOfWeek: (d.getDay() + 1) % 7,
     };
   });
 };

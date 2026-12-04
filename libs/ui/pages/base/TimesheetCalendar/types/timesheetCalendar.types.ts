@@ -17,6 +17,6 @@ export interface TimesheetDay {
   times?: string[];
   /** 0-indexed month (0-11) */
   monthIndex: number;
-  /** 0 = Sunday */
+  /** 0 = Saturday (column index in the Saturday-first grid) */
   dayOfWeek: number;
 }

@@ -71,6 +71,7 @@ import {
   useGetLeaveBalanceQuery,
 } from '@serviceops/services';
 import type {
+  ITimesheetDayKey,
   ITimesheetLine,
   ISaveTimesheetLineInput,
   ISaveTimesheetInput,
@@ -128,10 +129,11 @@ const addDaysIso = (iso: string, days: number): string => {
   return `${ey}-${em}-${ed}`;
 };
 
-/** "09 Nov 2026  -  15 Nov 2026" band label for a week (Mon start). */
+/** "28 Nov 2026  -  04 Dec 2026" band label for a calendar row's range
+    (Saturday start → Friday end). Matches the dashboard calendar's rows. */
 const formatWeekRange = (weekStart: string): string => {
   const [y, m, d] = weekStart.split('-').map(Number);
-  const start = new Date(Date.UTC(y, m - 1, d));
+  const start = new Date(Date.UTC(y, m - 1, d - 2)); // the row's Saturday
   const end = new Date(start.getTime() + 6 * 86400000);
   const fmt = (date: Date) =>
     date.toLocaleDateString('en-GB', {
@@ -304,20 +306,30 @@ const DAY_SHORT: Record<string, string> = {
   sat: 'Sat',
 };
 
-/* Build the 7 day columns (Mon–Sun) for the week that starts on `weekStart`
-   (an ISO "YYYY-MM-DD" Monday). Used to render the grid's day headers and to
-   read each line's per-day hours. */
-const buildWeekFromStart = (weekStart: string): DayEntry[] => {
+/* Build the 7 day columns in the calendar row's order —
+   Sat, Sun, Mon, Tue, Wed, Thu, Fri — for the row that contains the API week
+   that starts on `weekStart` (an ISO "YYYY-MM-DD" Monday). Saturday and
+   Sunday belong to the PREVIOUS API week and are display-only context
+   (hours come from the prevSheet prop below, never edited or saved);
+   Mon–Fri belong to the API week and remain editable. `week` is read by the
+   header, the day cells and the totals — their `key` values stay the
+   short weekday keys so nothing else needs to change. */
+const buildWeekFromStart = (
+  weekStart: string,
+  prevDayValues: Record<string, number> | null,
+): DayEntry[] => {
   const [y, m, d] = weekStart.split('-').map(Number);
-  const start = Date.UTC(y, m - 1, d);
+  const start = Date.UTC(y, m - 1, d) - 2 * 86400000; // the row's Saturday
   return Array.from({ length: 7 }, (_, i) => {
     const ts = start + i * 86400000;
     const key = DAY_KEY_MAP[new Date(ts).getUTCDay()];
+    const prevValue =
+      key === 'sat' ? prevDayValues?.saturday : key === 'sun' ? prevDayValues?.sunday : 0;
     return {
       key,
       day: DAY_SHORT[key],
       date: `${new Date(ts).getUTCDate()}`,
-      hours: 0,
+      hours: i < 2 ? (prevValue ?? 0) : 0,
     };
   });
 };
@@ -1284,10 +1296,9 @@ const Timesheet = () => {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
 
-  /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD) so the
-     calendar card can deep-link into the submit page for a specific week.
-     (The calendar also passes a Sunday-first "displayStart" for its own row;
-     we intentionally ignore it here because the table + API are Monday-based.) */
+  /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD, a
+     Monday) so the calendar views can deep-link into the submit page for a
+     specific API week. */
   const urlWeekStart = searchParams.get('weekStart');
 
   /* The selected week is a Monday ISO date ("YYYY-MM-DD"); the < / >
@@ -1315,7 +1326,23 @@ const Timesheet = () => {
 
   const [activeTab, setActiveTab] = useState(0);
 
-  const week = useMemo(() => buildWeekFromStart(weekStart), [weekStart]);
+  /* The row's Sat/Sun columns belong to the previous API week — fetched so
+     their hours can be shown read-only in the grid. */
+  const prevWeekStart = useMemo(() => addDaysIso(weekStart, -7), [weekStart]);
+  const { data: prevSheet } = useGetTimesheetQuery({ weekStart: prevWeekStart });
+
+  /* Previous-week Saturday + Sunday totals (display-only, not editable). */
+  const prevDayValues = useMemo(() => {
+    if (!prevSheet?.lines?.length) return null;
+    const sum = (key: ITimesheetDayKey) =>
+      prevSheet.lines.reduce((acc, l) => acc + (l.dayValues[key] ?? 0), 0);
+    return { saturday: sum('saturday'), sunday: sum('sunday') };
+  }, [prevSheet]);
+
+  const week = useMemo(
+    () => buildWeekFromStart(weekStart, prevDayValues),
+    [weekStart, prevDayValues],
+  );
 
   /* ── Dynamic data: the week's sheet comes from the API (GET
      /api/user/timesheet). Edits stay optimistic in local state; Save /
@@ -1592,10 +1619,10 @@ const Timesheet = () => {
     setSelectedLineIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  /* The header label must describe the week the table actually shows — the
-     Monday `weekStart` and the six days after it. The calendar's Sunday-first
-     "displayStart" is ignored on purpose: a Sun–Sat label under a Mon–Sun
-     table read as off-by-one. */
+  /* The header label must describe the API week the table shows — the Monday
+     `weekStart` and the six days after it. The calendar views deep-link with
+     the containing week's Monday only (?weekStart=), so the label, the table
+     columns and the API always agree. */
   const weekRangeLabel = useMemo(() => formatWeekRange(weekStart), [weekStart]);
 
   /* "Copy from timesheet": the day keys line up identically between any two

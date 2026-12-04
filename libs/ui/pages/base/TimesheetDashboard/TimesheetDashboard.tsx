@@ -248,12 +248,12 @@ const TimesheetDashboard = () => {
 
   const closeDayMenu = () => setMenu((m) => ({ ...m, open: false, anchorEl: null }));
 
-  /* Compute the Sunday (calendar week start) of the week containing the
-     given date. The calendar is Sunday-first, so this matches exactly
-     what the user sees in the row. */
-  const sundayOfWeek = (d: Date): string => {
-    const jsDay = d.getDay();
-    const diff = jsDay === 0 ? 0 : -jsDay; // shift back to Sunday
+  /* The API week (Monday anchor) that contains the given calendar date:
+     Sat → 5 days back, Sun → 6 days back, Mon–Fri → their week's Monday.
+     This is the only week the timesheet submit page needs. */
+  const apiWeekMonday = (d: Date): string => {
+    const w = d.getDay();
+    const diff = w === 0 ? -6 : w === 6 ? -5 : 1 - w;
     d.setDate(d.getDate() + diff);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
@@ -270,28 +270,16 @@ const TimesheetDashboard = () => {
 
   const handleEditView = () => {
     closeDayMenu();
-    /* Pass both the calendar row's Sunday (for display) and the Monday
-       (for the API which uses ISO Monday-start weeks). */
-    let sunday: string, monday: string;
-    if (menu.week && menu.week.length > 0) {
-      const clicked = menu.week.find((d) => d.day === menu.day) || menu.week[0];
-      const clickedDate = new Date(clicked.year, clicked.monthIndex, clicked.day);
-      sunday = sundayOfWeek(clickedDate);
-      const mondayDate = new Date(clickedDate);
-      mondayDate.setDate(
-        mondayDate.getDate() + (mondayDate.getDay() === 0 ? 1 : 1 - mondayDate.getDay()),
-      );
-      monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-    } else {
-      const today = new Date();
-      sunday = sundayOfWeek(today);
-      const mondayDate = new Date(today);
-      mondayDate.setDate(
-        mondayDate.getDate() + (mondayDate.getDay() === 0 ? 1 : 1 - mondayDate.getDay()),
-      );
-      monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-    }
-    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
+    /* Open the submit page for the API week (Monday) containing the clicked
+       day — Saturday/Sunday click into the week that just ended. */
+    const clicked =
+      menu.week && menu.week.length > 0
+        ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
+        : undefined;
+    const monday = clicked
+      ? apiWeekMonday(new Date(clicked.year, clicked.monthIndex, clicked.day))
+      : apiWeekMonday(new Date());
+    navigateToPath(`${submitPath}?weekStart=${monday}`);
   };
 
   const handleCopyFromPrevWeek = () => {
@@ -306,29 +294,16 @@ const TimesheetDashboard = () => {
 
   const handleOnBehalfOf = () => {
     closeDayMenu();
-    const sunday =
+    /* Same week target as "Edit/View": the API Monday containing the
+       clicked day. */
+    const clicked =
       menu.week && menu.week.length > 0
-        ? (() => {
-            const clicked = menu.week.find((d) => d.day === menu.day) || menu.week[0];
-            const d = new Date(clicked.year, clicked.monthIndex, clicked.day);
-            const jsDay = d.getDay();
-            const diff = jsDay === 0 ? 0 : -jsDay;
-            d.setDate(d.getDate() + diff);
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-          })()
-        : (() => {
-            const d = new Date();
-            const jsDay = d.getDay();
-            const diff = jsDay === 0 ? 0 : -jsDay;
-            d.setDate(d.getDate() + diff);
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-          })();
-    const monday = (() => {
-      const d = new Date(sunday);
-      d.setDate(d.getDate() + 1);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    })();
-    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
+        ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
+        : undefined;
+    const monday = clicked
+      ? apiWeekMonday(new Date(clicked.year, clicked.monthIndex, clicked.day))
+      : apiWeekMonday(new Date());
+    navigateToPath(`${submitPath}?weekStart=${monday}`);
   };
 
   const handleAddWeekEntry = (week: TimesheetDay[]) => {
