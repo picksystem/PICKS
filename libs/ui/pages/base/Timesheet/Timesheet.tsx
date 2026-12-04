@@ -1285,9 +1285,10 @@ const Timesheet = () => {
   const { user } = useAuth();
 
   /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD) so the
-     calendar card can deep-link into the submit page for a specific week. */
+     calendar card can deep-link into the submit page for a specific week.
+     (The calendar also passes a Sunday-first "displayStart" for its own row;
+     we intentionally ignore it here because the table + API are Monday-based.) */
   const urlWeekStart = searchParams.get('weekStart');
-  const urlDisplayStart = searchParams.get('displayStart');
 
   /* The selected week is a Monday ISO date ("YYYY-MM-DD"); the < / >
      buttons shift it by 7 days. Drives both the API query and the day
@@ -1591,24 +1592,11 @@ const Timesheet = () => {
     setSelectedLineIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  /* When the calendar passes displayStart (Sunday), show Sun–Sat in the
-     header to match the calendar row. Otherwise fall back to Mon–Sun. */
-  const weekRangeLabel = useMemo(() => {
-    if (urlDisplayStart && /^\d{4}-\d{2}-\d{2}$/.test(urlDisplayStart)) {
-      const [y, m, d] = urlDisplayStart.split('-').map(Number);
-      const start = new Date(Date.UTC(y, m - 1, d));
-      const end = new Date(start.getTime() + 6 * 86400000);
-      const fmt = (date: Date) =>
-        date.toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          timeZone: 'UTC',
-        });
-      return `${fmt(start)}  -  ${fmt(end)}`;
-    }
-    return formatWeekRange(weekStart);
-  }, [weekStart, urlDisplayStart]);
+  /* The header label must describe the week the table actually shows — the
+     Monday `weekStart` and the six days after it. The calendar's Sunday-first
+     "displayStart" is ignored on purpose: a Sun–Sat label under a Mon–Sun
+     table read as off-by-one. */
+  const weekRangeLabel = useMemo(() => formatWeekRange(weekStart), [weekStart]);
 
   /* "Copy from timesheet": the day keys line up identically between any two
      ISO weeks (mon…sun), so a plain copy of the same weekday values already

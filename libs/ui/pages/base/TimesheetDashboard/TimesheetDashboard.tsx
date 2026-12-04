@@ -28,7 +28,9 @@ import {
 import { useLazyGetTimesheetQuery } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/* Monday-first, matching the timesheet submit page + API (both anchor the
+   week on Monday). */
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 /* Colour rule for the calendar:
  * - timesheet days (draft / pending / approved / missed) draw a line-level
@@ -106,19 +108,17 @@ const TimesheetDashboard = () => {
     const { monthIndex } = viewDate;
     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     const firstDay = new Date(year, monthIndex, 1);
-    const startWeekday = firstDay.getDay(); // 0=Sun
-    /* Sunday of the week containing the 1st — covers the previous-month tail */
-    const calendarStart = new Date(year, monthIndex, 1 - startWeekday);
-    const totalCells = Math.ceil((startWeekday + daysInMonth) / 7) * 7;
+    /* Monday-first grid: the Monday of the week containing the 1st, and how
+       many whole Monday-anchored rows the month spans. */
+    const mondayIndex = (firstDay.getDay() + 6) % 7; // 0 = Monday
+    const gridStartMonday = new Date(year, monthIndex, 1 - mondayIndex);
+    const numWeeks = Math.ceil((mondayIndex + daysInMonth) / 7);
     const seen = new Set<string>();
     const fetchPromises: Promise<void>[] = [];
 
-    for (let w = 0; w <= totalCells / 7; w++) {
-      const mondayDate = new Date(calendarStart);
+    for (let w = 0; w < numWeeks; w++) {
+      const mondayDate = new Date(gridStartMonday);
       mondayDate.setDate(mondayDate.getDate() + w * 7);
-      const jsDay = mondayDate.getDay();
-      const diff = jsDay === 0 ? -6 : 1 - jsDay;
-      mondayDate.setDate(mondayDate.getDate() + diff);
       const weekStart = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
       if (seen.has(weekStart)) continue;
       seen.add(weekStart);

@@ -77,7 +77,14 @@ export const timesFor = (status: DayStatus): string[] => {
   return [];
 };
 
-/** Build a month grid (Sunday-first). `monthIndex` is 0-based. */
+/** Monday-based weekday for a calendar date (0 = Monday … 6 = Sunday). */
+const monDayIndex = (d: Date): number => (d.getDay() + 6) % 7;
+
+/**
+ * Build a month grid (Monday-first) so its rows match the timesheet submit
+ * page and the API (both are Monday-anchored). `monthIndex` is 0-based.
+ * Leading/trailing cells are the surrounding month's days, marked `inMonth: false`.
+ */
 export const buildMonthDays = (
   year: number,
   monthIndex: number,
@@ -85,7 +92,8 @@ export const buildMonthDays = (
 ): TimesheetDay[] => {
   const first = new Date(year, monthIndex, 1);
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  const startWeekday = first.getDay();
+  /* How many days before the 1st to reach its Monday (0 = the 1st is a Monday). */
+  const leadingCells = (first.getDay() + 6) % 7;
 
   // Leading days from previous month
   const prevMonthDays = new Date(year, monthIndex, 0).getDate();
@@ -94,15 +102,16 @@ export const buildMonthDays = (
 
   const days: TimesheetDay[] = [];
 
-  // Previous month tail (only up to the first week needed)
-  for (let i = startWeekday - 1; i >= 0; i--) {
+  // Previous month tail (the Monday-starting cells before the 1st)
+  for (let i = leadingCells - 1; i >= 0; i--) {
+    const padDay = prevMonthDays - i;
     days.push({
-      day: prevMonthDays - i,
+      day: padDay,
       year: prevYear,
       inMonth: false,
       status: 'none',
       monthIndex: prevMonthIndex,
-      dayOfWeek: startWeekday - 1 - i,
+      dayOfWeek: monDayIndex(new Date(prevYear, prevMonthIndex, padDay)),
     });
   }
 
@@ -116,7 +125,7 @@ export const buildMonthDays = (
       status,
       times: timesFor(status),
       monthIndex,
-      dayOfWeek: (first.getDay() + d - 1) % 7,
+      dayOfWeek: monDayIndex(new Date(year, monthIndex, d)),
     });
   }
 
@@ -126,13 +135,14 @@ export const buildMonthDays = (
   let next = 1;
   while (days.length % 7 !== 0) {
     days.push({
-      day: next++,
+      day: next,
       year: nextYear,
       inMonth: false,
       status: 'none',
       monthIndex: nextMonthIndex,
-      dayOfWeek: days.length % 7,
+      dayOfWeek: monDayIndex(new Date(nextYear, nextMonthIndex, next)),
     });
+    next += 1;
   }
 
   return days;
