@@ -28,9 +28,9 @@ import {
 import { useLazyGetTimesheetQuery } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 
-/* Monday-first, matching the timesheet submit page + API (both anchor the
-   week on Monday). */
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/* Saturday-first column order (weekend leads, weekdays follow), matching the
+   calendar reference: Sat, Sun, Mon, Tue, Wed, Thu, Fri. */
+const WEEKDAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
 /* Colour rule for the calendar:
  * - timesheet days (draft / pending / approved / missed) draw a line-level
@@ -108,20 +108,32 @@ const TimesheetDashboard = () => {
     const { monthIndex } = viewDate;
     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     const firstDay = new Date(year, monthIndex, 1);
-    /* Monday-first grid: the Monday of the week containing the 1st, and how
-       many whole Monday-anchored rows the month spans. */
-    const mondayIndex = (firstDay.getDay() + 6) % 7; // 0 = Monday
-    const gridStartMonday = new Date(year, monthIndex, 1 - mondayIndex);
-    const numWeeks = Math.ceil((mondayIndex + daysInMonth) / 7);
-    const seen = new Set<string>();
-    const fetchPromises: Promise<void>[] = [];
+    /* Saturday-first grid: the Saturday of the row containing the 1st, and
+       how many whole Saturday-anchored rows the month spans. */
+    const satIndex = (firstDay.getDay() + 1) % 7; // 0 = Saturday
+    const gridStartSat = new Date(year, monthIndex, 1 - satIndex);
+    const numRows = Math.ceil((satIndex + daysInMonth) / 7);
 
-    for (let w = 0; w < numWeeks; w++) {
-      const mondayDate = new Date(gridStartMonday);
-      mondayDate.setDate(mondayDate.getDate() + w * 7);
-      const weekStart = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-      if (seen.has(weekStart)) continue;
-      seen.add(weekStart);
+    /* Each row (Sat…Fri) spans TWO API (Monday) weeks: the row's Sat/Sun days
+       belong to the week starting 7 days before this row's Monday, and the
+       row's Mon–Fri days to the week starting on this row's Monday. Collect
+       both per row and dedupe, then fetch each. */
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const needed = new Set<string>();
+    for (let r = 0; r < numRows; r++) {
+      const satDate = new Date(gridStartSat);
+      satDate.setDate(satDate.getDate() + r * 7);
+      const rowMonday = new Date(satDate);
+      rowMonday.setDate(rowMonday.getDate() + 2); // row's Monday
+      const prevMonday = new Date(rowMonday);
+      prevMonday.setDate(prevMonday.getDate() - 7);
+      needed.add(iso(prevMonday));
+      needed.add(iso(rowMonday));
+    }
+
+    const fetchPromises: Promise<void>[] = [];
+    needed.forEach((weekStart) => {
       setFetchCount((c) => c + 1);
       fetchPromises.push(
         triggerGetTimesheet({ weekStart })
@@ -157,10 +169,7 @@ const TimesheetDashboard = () => {
                 if (h && h > 0) {
                   const dayDate = new Date(weekStart);
                   dayDate.setDate(dayDate.getDate() + di);
-                  const dy = dayDate.getFullYear();
-                  const dm = String(dayDate.getMonth() + 1).padStart(2, '0');
-                  const ddd = String(dayDate.getDate()).padStart(2, '0');
-                  const key = `${dy}-${dm}-${ddd}`;
+                  const key = iso(dayDate);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }
@@ -188,7 +197,7 @@ const TimesheetDashboard = () => {
             setFetchCount((c) => c - 1);
           }),
       );
-    }
+    });
     return () => {
       // no cleanup needed — RTK Query handles dedup
     };
@@ -249,11 +258,14 @@ const TimesheetDashboard = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  /* Check if a week's Sunday is before the system start date (Oct 2026). */
+  /* A row is "before the start" when its Saturday (the row's first cell, the
+     grid is Saturday-first) falls before the system start date (Oct 2026).
+     Rows that begin on/after October stay enabled. */
   const isWeekBeforeMin = (week: TimesheetDay[]): boolean => {
     if (!week || week.length === 0) return true;
-    const sundayStr = sundayOfWeek(new Date(week[0].year, week[0].monthIndex, week[0].day));
-    return sundayStr < MIN_DATE_STR;
+    const d = new Date(week[0].year, week[0].monthIndex, week[0].day);
+    const satStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return satStr < MIN_DATE_STR;
   };
 
   const handleEditView = () => {
@@ -320,16 +332,13 @@ const TimesheetDashboard = () => {
   };
 
   const handleAddWeekEntry = (week: TimesheetDay[]) => {
-    const first = week[0];
-    const d = new Date(first.year, first.monthIndex, first.day);
-    const jsDay = d.getDay();
-    const diff = jsDay === 0 ? 0 : -jsDay;
-    d.setDate(d.getDate() + diff);
-    const sunday = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const mondayDate = new Date(d);
-    mondayDate.setDate(mondayDate.getDate() + 1);
+    /* week[0] is the row's Saturday (Saturday-first grid); the row's API week
+       starts on the Monday two days later. */
+    const sat = new Date(week[0].year, week[0].monthIndex, week[0].day);
+    const mondayDate = new Date(sat);
+    mondayDate.setDate(sat.getDate() + 2);
     const monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-    navigateToPath(`${submitPath}?weekStart=${monday}&displayStart=${sunday}`);
+    navigateToPath(`${submitPath}?weekStart=${monday}`);
   };
 
   /* ── Shared day look ── */

@@ -77,13 +77,14 @@ export const timesFor = (status: DayStatus): string[] => {
   return [];
 };
 
-/** Monday-based weekday for a calendar date (0 = Monday … 6 = Sunday). */
-const monDayIndex = (d: Date): number => (d.getDay() + 6) % 7;
+/** Column-order index for a calendar date (0 = Sat … 6 = Fri). */
+const satColIndex = (d: Date): number => (d.getDay() + 1) % 7;
 
 /**
- * Build a month grid (Monday-first) so its rows match the timesheet submit
- * page and the API (both are Monday-anchored). `monthIndex` is 0-based.
- * Leading/trailing cells are the surrounding month's days, marked `inMonth: false`.
+ * Build a month grid, Saturday-first: each row is
+ * Sat, Sun, Mon, Tue, Wed, Thu, Fri (weekend columns lead, weekdays follow).
+ * `monthIndex` is 0-based. Leading/trailing cells are the surrounding
+ * month's days, marked `inMonth: false`.
  */
 export const buildMonthDays = (
   year: number,
@@ -92,8 +93,8 @@ export const buildMonthDays = (
 ): TimesheetDay[] => {
   const first = new Date(year, monthIndex, 1);
   const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
-  /* How many days before the 1st to reach its Monday (0 = the 1st is a Monday). */
-  const leadingCells = (first.getDay() + 6) % 7;
+  /* Days before the 1st to reach its Saturday (0 = the 1st is a Saturday). */
+  const leadingCells = (first.getDay() + 1) % 7;
 
   // Leading days from previous month
   const prevMonthDays = new Date(year, monthIndex, 0).getDate();
@@ -102,7 +103,7 @@ export const buildMonthDays = (
 
   const days: TimesheetDay[] = [];
 
-  // Previous month tail (the Monday-starting cells before the 1st)
+  // Previous month tail (the Saturday-starting cells before the 1st)
   for (let i = leadingCells - 1; i >= 0; i--) {
     const padDay = prevMonthDays - i;
     days.push({
@@ -111,7 +112,7 @@ export const buildMonthDays = (
       inMonth: false,
       status: 'none',
       monthIndex: prevMonthIndex,
-      dayOfWeek: monDayIndex(new Date(prevYear, prevMonthIndex, padDay)),
+      dayOfWeek: satColIndex(new Date(prevYear, prevMonthIndex, padDay)),
     });
   }
 
@@ -125,7 +126,7 @@ export const buildMonthDays = (
       status,
       times: timesFor(status),
       monthIndex,
-      dayOfWeek: monDayIndex(new Date(year, monthIndex, d)),
+      dayOfWeek: satColIndex(new Date(year, monthIndex, d)),
     });
   }
 
@@ -140,7 +141,7 @@ export const buildMonthDays = (
       inMonth: false,
       status: 'none',
       monthIndex: nextMonthIndex,
-      dayOfWeek: monDayIndex(new Date(nextYear, nextMonthIndex, next)),
+      dayOfWeek: satColIndex(new Date(nextYear, nextMonthIndex, next)),
     });
     next += 1;
   }

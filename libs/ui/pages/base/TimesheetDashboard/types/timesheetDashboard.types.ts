@@ -29,7 +29,7 @@ export interface TimesheetDay {
   times?: string[];
   /** 0-indexed month (0-11) the day belongs to */
   monthIndex: number;
-  dayOfWeek: number; // 0 = Sunday
+  dayOfWeek: number; // column index in the Saturday-first grid (0 = Sat … 6 = Fri)
 }
 
 export interface DayMenu {
