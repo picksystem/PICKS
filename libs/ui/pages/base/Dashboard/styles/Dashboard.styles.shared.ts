@@ -100,4 +100,248 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: `${theme.palette.text.disabled} !important`,
     marginBottom: `${theme.spacing(1)}!important`,
   },
+
+  widgetCardContent: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column' as const,
+  },
+
+  // Dashboard-specific styles
+  dashboardHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing(3),
+  },
+
+  dashboardTitle: {
+    fontWeight: 800,
+    color: '#1e293b',
+    fontSize: '1.5rem',
+    [theme.breakpoints.down('sm')]: {
+      fontSize: '1.2rem',
+    },
+  },
+
+  addWidgetButton: {
+    backgroundColor: '#2563eb',
+    color: '#fff',
+    textTransform: 'none',
+    fontWeight: 600,
+    fontSize: '0.875rem',
+    borderRadius: '6px',
+    padding: theme.spacing(1, 2),
+    '&:hover': {
+      backgroundColor: '#1d4ed8',
+    },
+  },
+
+  widgetGrid: {
+    marginBottom: theme.spacing(3),
+  },
+
+  widgetCard: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 3,
+    padding: theme.spacing(2),
+    minHeight: 180,
+    display: 'flex',
+    flexDirection: 'column' as const,
+    transition: 'box-shadow 0.2s ease',
+    '&:hover': {
+      boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+    },
+  },
+
+  widgetHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: theme.spacing(1.5),
+  },
+
+  widgetTitle: {
+    fontWeight: 600,
+    color: '#1e293b',
+    fontSize: '0.875rem',
+    lineHeight: 1.3,
+    flex: 1,
+    paddingRight: theme.spacing(1),
+  },
+
+  widgetMenuButton: {
+    padding: 2,
+    minWidth: 28,
+    height: 28,
+    color: '#64748b',
+    '&:hover': {
+      backgroundColor: '#f1f5f9',
+    },
+  },
+
+  emptyWidget: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column' as const,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing(1.5),
+  },
+
+  emptyWidgetIcon: {
+    color: '#94a3b8',
+    marginBottom: theme.spacing(0.5),
+  },
+
+  emptyWidgetText: {
+    color: '#64748b',
+    fontSize: '0.85rem',
+    fontWeight: 500,
+  },
+
+  // Stat circle styles
+  statCircle: {
+    width: 96,
+    height: 96,
+    borderRadius: '50%',
+    backgroundColor: '#2563eb',
+    color: '#ffffff',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontWeight: 800,
+    fontSize: '2.2rem',
+    flexShrink: 0,
+  },
+
+  statCircleInner: {
+    width: 84,
+    height: 84,
+    borderRadius: '50%',
+    backgroundColor: '#2563eb',
+    color: '#ffffff',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    fontWeight: 800,
+    fontSize: '2rem',
+  },
+
+  statCircleText: {
+    fill: '#ffffff',
+    fontWeight: 800,
+    fontSize: '2rem',
+    fontFamily: 'inherit',
+  },
+
+  statContainer: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1.5),
+    marginTop: theme.spacing(1),
+  },
+
+  statLabelContainer: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.75),
+    marginTop: theme.spacing(0.5),
+  },
+
+  statLabelDot: {
+    width: 8,
+    height: 8,
+    borderRadius: '50%',
+    backgroundColor: '#2563eb',
+    flexShrink: 0,
+  },
+
+  statLabelText: {
+    fontSize: '0.8rem',
+    color: '#475569',
+    fontWeight: 500,
+  },
+
+  statTotal: {
+    fontSize: '0.8rem',
+    color: '#475569',
+    fontWeight: 500,
+    marginBottom: theme.spacing(1),
+  },
+
+  // Bar chart styles
+  barChartContainer: {
+    marginTop: theme.spacing(1.5),
+    marginBottom: theme.spacing(1),
+  },
+
+  barRow: {
+    display: 'flex',
+    alignItems: 'center',
+    marginBottom: theme.spacing(1.2),
+  },
+
+  barLabel: {
+    width: 140,
+    fontSize: '0.75rem',
+    color: '#475569',
+    fontWeight: 500,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap' as const,
+    flexShrink: 0,
+    [theme.breakpoints.down('md')]: {
+      width: 100,
+      fontSize: '0.7rem',
+    },
+  },
+
+  barTrack: {
+    flex: 1,
+    height: 14,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 7,
+    overflow: 'hidden' as const,
+    marginLeft: theme.spacing(1),
+    marginRight: theme.spacing(1),
+  },
+
+  barFill: {
+    height: '100%',
+    borderRadius: 7,
+    backgroundColor: '#2563eb',
+    transition: 'width 0.3s ease',
+  },
+
+  barValue: {
+    fontSize: '0.75rem',
+    color: '#64748b',
+    fontWeight: 500,
+    width: 28,
+    textAlign: 'right' as const,
+    flexShrink: 0,
+  },
+
+  barChartYAxis: {
+    fontSize: '0.72rem',
+    color: '#64748b',
+    fontWeight: 400,
+  },
+
+  barChartXAxisLabel: {
+    fontSize: '0.72rem',
+    color: '#94a3b8',
+    fontWeight: 400,
+    textAlign: 'center' as const,
+  },
+
+  barChartTotal: {
+    fontSize: '0.8rem',
+    color: '#475569',
+    fontWeight: 500,
+    marginBottom: theme.spacing(1),
+    textAlign: 'right' as const,
+  },
 });
