@@ -344,4 +344,73 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     marginBottom: theme.spacing(1),
     textAlign: 'right' as const,
   },
+
+  // “+ New” button + “Search…” field strip (rendered above the page header)
+  toolbarRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(2),
+    marginBottom: theme.spacing(2),
+    [theme.breakpoints.down('sm')]: {
+      gap: theme.spacing(1),
+    },
+  },
+
+  // Wrapper for the shared Configuration SearchField + its results dropdown.
+  // The SearchField sizes itself; this is only a positioning context for the
+  // absolutely-positioned dropdown of matching pages.
+  toolbarSearch: {
+    position: 'relative',
+    flexShrink: 0,
+  },
+
+  pageResults: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    zIndex: 1300,
+    marginTop: theme.spacing(0.5),
+    width: 240,
+    backgroundColor: theme.palette.background.paper,
+    border: '1px solid #e5e7eb',
+    borderRadius: 8,
+    boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+    overflow: 'hidden',
+    maxHeight: 260,
+    overflowY: 'auto',
+  },
+
+  pageResultItem: {
+    padding: theme.spacing(1, 1.5),
+    cursor: 'pointer',
+    '&:hover': {
+      backgroundColor: 'rgba(37,99,235,0.08)',
+    },
+  },
+
+  pageResultText: {
+    fontSize: '0.85rem',
+    color: '#1e293b',
+    fontWeight: 500,
+  },
+
+  // Simple page body shown for a newly added tab
+  newTabPage: {
+    backgroundColor: '#ffffff',
+    border: '1px solid #e5e7eb',
+    borderRadius: 12,
+    padding: theme.spacing(4),
+    minHeight: 320,
+    display: 'flex',
+    flexDirection: 'column' as const,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing(2),
+  },
+
+  newTabPageTitle: {
+    fontSize: '1.1rem',
+    fontWeight: 700,
+    color: '#1e293b',
+  },
 });

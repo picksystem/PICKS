@@ -2,22 +2,38 @@ import React from 'react';
 import {
   Box,
   IconButton,
-  Typography,
-  Chip,
   Grid as MUIGrid,
   MenuItem,
   Menu,
+  Tooltip,
+  ClickAwayListener,
 } from '@mui/material';
 import {
   MoreVert,
-  KeyboardArrowDown,
+  Add as AddIcon,
+  Tab as TabIcon,
 } from '@mui/icons-material';
+import { ConfigFormDialog } from '@serviceops/configdialogs';
+import { useNotification, useDebounce, useFieldError } from '@serviceops/hooks';
+import {
+  useSearchDashboardPagesQuery,
+  useCreateDashboardPageMutation,
+} from '@serviceops/services';
+import { IUserDashboard } from '@serviceops/interfaces';
+import { SearchField } from '../Configuration/shared/SearchField';
+import {
+  parseRichText,
+  serializeRichText,
+  RichTextEditor,
+} from '../Configuration/shared/RichTextEditor';
 import {
   PageHeader,
   Card,
   Chip as DSChip,
   Grid,
   GridItem,
+  Button as DSButton,
+  TextField as DSTextField,
   Typography as DSTypography,
 } from '../../../components';
 import { useStyles } from './styles';
@@ -150,8 +166,300 @@ const HorizontalBarChart = ({
   );
 };
 
+/** Strip the RichTextEditor's markdown-like markers for a plain display string. */
+const plainDescription = (value: string): string =>
+  value
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/[*_]/g, '')
+    .trim();
+
+const NewPageDialog = ({
+  open,
+  onClose,
+  onCreate,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreate: (name: string, description: string) => void;
+}) => {
+  const reqError = useFieldError();
+  const [form, setForm] = React.useState<{ name: string; description: string }>({
+    name: '',
+    description: '',
+  });
+  // Mirror of `form` that updates synchronously in the onChange handlers.
+  // The RichTextEditor only fires onChange on blur, so by the time handleSubmit
+  // runs the `form` state is still the previous render's value. Read this ref
+  // to get the live value — same pattern as the Priority dialog.
+  const formRef = React.useRef(form);
+  const [touched, setTouched] = React.useState<{ name?: boolean; description?: boolean }>({});
+  const [requiredErrors, setRequiredErrors] = React.useState<{
+    name?: string;
+    description?: string;
+  }>({});
+
+  // Update both the ref and the state so handleSubmit always sees latest values.
+  const updateForm = React.useCallback(
+    (patch: Partial<{ name: string; description: string }>) => {
+      formRef.current = { ...formRef.current, ...patch };
+      setForm(formRef.current);
+    },
+    [],
+  );
+
+  // Strip rich-text markers and check plain text so a user who only typed
+  // formatting without content still fails required validation.
+  const plainText = (v: string): string =>
+    String(v ?? '')
+      .replace(/\*\*/g, '')
+      .replace(/__/g, '')
+      .replace(/\*/g, '')
+      .trim()
+      .toLowerCase();
+
+  // Required-field validation per the Priority dialog spec:
+  //   Page name    — Yes
+  //   Description  — Yes
+  const validateRequired = (f: { name: string; description: string }) => {
+    const errs: { name?: string; description?: string } = {};
+    if (!f.name.trim()) errs.name = 'required';
+    if (!plainText(f.description)) errs.description = 'required';
+    return errs;
+  };
+
+  // Reset the fields and the required-validation state each time the dialog
+  // opens so errors from a previous Add don't carry over.
+  React.useEffect(() => {
+    if (open) {
+      const initial = { name: '', description: '' };
+      formRef.current = initial;
+      setForm(initial);
+      setTouched({});
+      setRequiredErrors({});
+    }
+  }, [open]);
+
+  const handleSubmit = () => {
+    // Read the ref, not the `form` state — see formRef comment above for why.
+    // Run required-field validation first so the user sees a per-field red
+    // border / helper text on Page name and Description when either is blank.
+    // Mark both fields as touched so errors render even if the user hasn't
+    // blurred them yet (mirrors the Priority dialog's handleSubmit).
+    const reqErrs = validateRequired(formRef.current);
+    setRequiredErrors(reqErrs);
+    setTouched({ name: true, description: true });
+    if (Object.keys(reqErrs).length > 0) return;
+
+    onCreate(formRef.current.name.trim(), formRef.current.description);
+  };
+
+  // Built on the shared Configuration ConfigFormDialog shell (gradient banner
+  // header, rounded paper, Cancel/Add actions) — same as the Configuration
+  // New/Edit dialogs. Accent matches the dashboard blue used throughout.
+  return (
+    <ConfigFormDialog
+      open={open}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      isEdit={false}
+      icon={<TabIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      accent='#2563eb'
+      title='New Page'
+      subtitle='Name a new dashboard page to open'
+      submitLabel='Add'
+      maxWidth='md'
+    >
+      <DSTextField
+        autoFocus
+        fullWidth
+        label='Page name'
+        size='small'
+        value={form.name}
+        onChange={(e) => updateForm({ name: e.target.value })}
+        onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+        placeholder='e.g. Billing Overview'
+        inputProps={{ style: { fontFamily: 'monospace', fontWeight: 700 } }}
+        error={Boolean(reqError(touched.name, requiredErrors.name))}
+        helperText={reqError(touched.name, requiredErrors.name)}
+        required
+      />
+
+      {/* Description — the shared Configuration RichTextEditor, the same field
+          the Add Priority dialog uses for its Description block. Required, with
+          the same caption helper text + red error styling as the Priority dialog. */}
+      <Box>
+        <Box
+          onBlur={() => setTouched((t) => ({ ...t, description: true }))}
+          sx={{ borderRadius: 1 }}
+        >
+          <RichTextEditor
+            value={parseRichText(form.description)}
+            onChange={(value) => updateForm({ description: serializeRichText(value.segments) })}
+            showFooterActions={false}
+            title='Description'
+            required
+            accent='#2563eb'
+            error={Boolean(reqError(touched.description, requiredErrors.description))}
+          />
+          <DSTypography
+            variant='caption'
+            sx={{
+              color: reqError(touched.description, requiredErrors.description)
+                ? '#d32f2f'
+                : 'text.secondary',
+              fontSize: '0.7rem',
+              mt: 0.5,
+              display: 'block',
+            }}
+          >
+            {reqError(touched.description, requiredErrors.description)}
+          </DSTypography>
+        </Box>
+      </Box>
+    </ConfigFormDialog>
+  );
+};
+
+interface PageToolbarProps {
+  onNew: () => void;
+  search: string;
+  onSearchChange: (value: string) => void;
+  results: IUserDashboard[];
+  onSelect: (page: IUserDashboard) => void;
+}
+
+// The dashboard's top strip (rendered above the page header): a blue “+ New”
+// button that opens the new-page dialog, and a “Search…” field. Clicking the
+// field opens a dropdown of ALL available pages; typing filters the list
+// live; clicking a page opens it. Clicking anywhere else closes the dropdown.
+const PageToolbar = ({
+  onNew,
+  search,
+  onSearchChange,
+  results,
+  onSelect,
+}: PageToolbarProps) => {
+  const { classes } = useStyles();
+  const trimmed = search.trim();
+  const [open, setOpen] = React.useState(false);
+  // Capture-phase focus on the wrapper catches the MUI input's focus even
+  // though SearchField doesn't expose an onFocus prop of its own.
+  const handleFocusCapture = () => setOpen(true);
+  const handleSelect = (page: IUserDashboard) => {
+    setOpen(false);
+    onSelect(page);
+  };
+
+  return (
+    <Box className={classes.toolbarRow}>
+      {/* “+ New” — matches the Configuration toolbar "New" button (contained,
+          accent-pinned, AddIcon, textTransform none) */}
+      <Tooltip title='Add new page' placement='top'>
+        <DSButton
+          size='small'
+          variant='contained'
+          startIcon={<AddIcon />}
+          sx={{
+            textTransform: 'none',
+            bgcolor: '#2563eb',
+            '&:hover': { bgcolor: '#2563eb' },
+            borderRadius: '6px',
+          }}
+          onClick={onNew}
+        >
+          New
+        </DSButton>
+      </Tooltip>
+
+      {/* “Search…” — the shared Configuration SearchField. Opening it lists
+          every page; typing filters the list; picking one opens that page;
+          clicking outside closes the dropdown. */}
+      <Box
+        className={classes.toolbarSearch}
+        onFocusCapture={handleFocusCapture}
+      >
+        <ClickAwayListener onClickAway={() => setOpen(false)}>
+          <Box>
+            <SearchField value={search} onChange={onSearchChange} placeholder='Search…' />
+
+            {open && (
+              <Box className={classes.pageResults}>
+                {results.length === 0 ? (
+                  <Box className={classes.pageResultItem}>
+                    <DSTypography
+                      text={
+                        trimmed
+                          ? `No pages match “${trimmed}”.`
+                          : 'No pages yet — add one with “+ New”.'
+                      }
+                      className={classes.pageResultText}
+                    />
+                  </Box>
+                ) : (
+                  results.map((page) => (
+                    <Box
+                      key={page.id}
+                      className={classes.pageResultItem}
+                      onClick={() => handleSelect(page)}
+                    >
+                      <DSTypography text={page.name} className={classes.pageResultText} />
+                    </Box>
+                  ))
+                )}
+              </Box>
+            )}
+          </Box>
+        </ClickAwayListener>
+      </Box>
+    </Box>
+  );
+};
+
 const Dashboard = () => {
   const { classes } = useStyles();
+  const notify = useNotification();
+
+  // No tab bar: the toolbar is a "+ New" button plus a "Search…" field. The
+  // search field lists the available dashboard pages (from the backend) and
+  // picking a match — or creating a new page via "+ New" — opens that page.
+  // `activePage` null = the home widget dashboard.
+  const [activePage, setActivePage] = React.useState<IUserDashboard | null>(null);
+  const [newPageOpen, setNewPageOpen] = React.useState(false);
+
+  // Search the available pages as the user types (debounced so we don't hit
+  // the API on every keystroke). An empty query returns ALL pages, which is
+  // what the dropdown lists the moment the Search field is clicked — the
+  // field text just filters that list live.
+  const [search, setSearch] = React.useState('');
+  const debouncedSearch = useDebounce(search, 300);
+  const trimmedSearch = debouncedSearch.trim();
+  const { data: searchResults = [] } = useSearchDashboardPagesQuery({
+    name: trimmedSearch || undefined,
+  });
+
+  const [createPage] = useCreateDashboardPageMutation();
+
+  // "+ New": create the page on the backend, then open it.
+  const handleCreatePage = async (name: string, description?: string) => {
+    try {
+      const created = await createPage({ name, description }).unwrap();
+      setActivePage(created);
+      setNewPageOpen(false);
+      setSearch('');
+      notify.success(`Page “${created.name}” created`);
+    } catch {
+      notify.error('Could not create the page. Please try again.');
+    }
+  };
+
+  // Search match picked → open that page and clear the field (closes dropdown).
+  const handleSelectPage = (page: IUserDashboard) => {
+    setActivePage(page);
+    setSearch('');
+  };
+
+  const isHome = activePage === null;
 
   const clientData = [
     { label: 'Knauf Metal Produ...', value: 25 },
@@ -193,80 +501,115 @@ const Dashboard = () => {
 
   return (
     <Box className={classes.container}>
+      {/* “+ New” + “Search…” strip, rendered above the page header */}
+      <PageToolbar
+        onNew={() => setNewPageOpen(true)}
+        search={search}
+        onSearchChange={setSearch}
+        results={searchResults}
+        onSelect={handleSelectPage}
+      />
+
       <PageHeader
-        title='Service Technician (FO Team)'
+        title={isHome ? 'Service Technician (FO Team)' : activePage?.name}
+        description={
+          isHome || !activePage?.description
+            ? undefined
+            : plainDescription(activePage.description)
+        }
         className={classes.pageHeader}
       />
 
-      <Box className={classes.dashboardHeader}>
-        <Box />
-        <Box className={classes.addWidgetButton}>
-          + Add Widget
+      <NewPageDialog
+        open={newPageOpen}
+        onClose={() => setNewPageOpen(false)}
+        onCreate={handleCreatePage}
+      />
+
+      {isHome ? (
+        <>
+          <Box className={classes.dashboardHeader}>
+            <Box />
+            <Box className={classes.addWidgetButton}>+ Add Widget</Box>
+          </Box>
+
+          {/* Row 1: 4 stat/empty widgets */}
+          <Grid className={classes.widgetGrid}>
+            <MUIGrid container spacing={3}>
+              <GridItem xs={12} sm={6} md={3}>
+                <WidgetCard title='Unassigned Open Tickets'>
+                  <EmptyWidget />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} sm={6} md={3}>
+                <WidgetCard title='F&O - Client replied ticket'>
+                  <EmptyWidget />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} sm={6} md={3}>
+                <WidgetCard title='Total F&O Tickets excluding...' total={24}>
+                  <StatCircleWithLabel value={24} label='Medium - P3' />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} sm={6} md={3}>
+                <WidgetCard title='Team Open Tickets by Pri...' total={68}>
+                  <StatCircleWithLabel value={68} label='Medium - P3' />
+                </WidgetCard>
+              </GridItem>
+            </MUIGrid>
+          </Grid>
+
+          {/* Row 2: 2 widgets */}
+          <Grid className={classes.widgetGrid}>
+            <MUIGrid container spacing={3}>
+              <GridItem xs={12} md={4}>
+                <WidgetCard title='My Open Tickets by Priority' total={3}>
+                  <StatCircleWithLabel value={3} label='Medium - P3' />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} md={8}>
+                <WidgetCard title='FO Team Open Tickets by client' total={68}>
+                  <HorizontalBarChart data={clientData} />
+                </WidgetCard>
+              </GridItem>
+            </MUIGrid>
+          </Grid>
+
+          {/* Row 3: 3 widgets */}
+          <Grid className={classes.widgetGrid}>
+            <MUIGrid container spacing={3}>
+              <GridItem xs={12} md={4}>
+                <WidgetCard title='FO Team Open Tickets by resource' total={68}>
+                  <HorizontalBarChart data={resourceData} />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} md={4}>
+                <WidgetCard title='Open Tickets by Status' total={68}>
+                  <HorizontalBarChart data={statusData} />
+                </WidgetCard>
+              </GridItem>
+              <GridItem xs={12} md={4}>
+                <WidgetCard title='Created Today'>
+                  <EmptyWidget />
+                </WidgetCard>
+              </GridItem>
+            </MUIGrid>
+          </Grid>
+        </>
+      ) : (
+        <Box className={classes.newTabPage}>
+          <EmptyWidget />
+          <DSTypography text={activePage?.name} className={classes.newTabPageTitle} />
+          {activePage?.description && (
+            <DSTypography
+              text={plainDescription(activePage.description)}
+              variant='body2'
+              align='center'
+              sx={{ maxWidth: 480 }}
+            />
+          )}
         </Box>
-      </Box>
-
-      {/* Row 1: 4 stat/empty widgets */}
-      <Grid className={classes.widgetGrid}>
-        <MUIGrid container spacing={3}>
-          <GridItem xs={12} sm={6} md={3}>
-            <WidgetCard title='Unassigned Open Tickets'>
-              <EmptyWidget />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} sm={6} md={3}>
-            <WidgetCard title='F&O - Client replied ticket'>
-              <EmptyWidget />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} sm={6} md={3}>
-            <WidgetCard title='Total F&O Tickets excluding...' total={24}>
-              <StatCircleWithLabel value={24} label='Medium - P3' />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} sm={6} md={3}>
-            <WidgetCard title='Team Open Tickets by Pri...' total={68}>
-              <StatCircleWithLabel value={68} label='Medium - P3' />
-            </WidgetCard>
-          </GridItem>
-        </MUIGrid>
-      </Grid>
-
-      {/* Row 2: 2 widgets */}
-      <Grid className={classes.widgetGrid}>
-        <MUIGrid container spacing={3}>
-          <GridItem xs={12} md={4}>
-            <WidgetCard title='My Open Tickets by Priority' total={3}>
-              <StatCircleWithLabel value={3} label='Medium - P3' />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} md={8}>
-            <WidgetCard title='FO Team Open Tickets by client' total={68}>
-              <HorizontalBarChart data={clientData} />
-            </WidgetCard>
-          </GridItem>
-        </MUIGrid>
-      </Grid>
-
-      {/* Row 3: 3 widgets */}
-      <Grid className={classes.widgetGrid}>
-        <MUIGrid container spacing={3}>
-          <GridItem xs={12} md={4}>
-            <WidgetCard title='FO Team Open Tickets by resource' total={68}>
-              <HorizontalBarChart data={resourceData} />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} md={4}>
-            <WidgetCard title='Open Tickets by Status' total={68}>
-              <HorizontalBarChart data={statusData} />
-            </WidgetCard>
-          </GridItem>
-          <GridItem xs={12} md={4}>
-            <WidgetCard title='Created Today'>
-              <EmptyWidget />
-            </WidgetCard>
-          </GridItem>
-        </MUIGrid>
-      </Grid>
+      )}
     </Box>
   );
 };

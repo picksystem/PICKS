@@ -12,6 +12,8 @@ export interface IUserDashboard {
   key: string;
   path: string;
   app: string;
+  /** Optional rich-text (markdown-like) description. */
+  description?: string | null;
 }
 
 // ============================================
@@ -22,6 +24,7 @@ export interface ICreateUserDashboardInput {
   key: string;
   path: string;
   app: string;
+  description?: string;
 }
 
 export interface IUpdateUserDashboardInput {

@@ -429,11 +429,12 @@ model ConsultantRole {
 }
 
 model UserDashboard {
-  id   String @id @default(cuid())
-  name String
-  key  String
-  path String
-  app  String
+  id          String   @id @default(cuid())
+  name        String
+  key         String
+  path        String
+  app         String
+  description String?
 
   @@map("UserDashboard")
 }
