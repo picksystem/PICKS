@@ -349,6 +349,7 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   toolbarRow: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: theme.spacing(2),
     marginBottom: theme.spacing(2),
     [theme.breakpoints.down('sm')]: {
@@ -357,11 +358,13 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   // Wrapper for the shared Configuration SearchField + its results dropdown.
-  // The SearchField sizes itself; this is only a positioning context for the
-  // absolutely-positioned dropdown of matching pages.
+  // The SearchField sizes itself (default input width 160px); this is the
+  // positioning context for the absolutely-positioned page-results dropdown
+  // and also widens that input to 220px just for the dashboard toolbar.
   toolbarSearch: {
     position: 'relative',
     flexShrink: 0,
+    '& .MuiTextField-root': { width: 240 },
   },
 
   pageResults: {

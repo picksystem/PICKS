@@ -327,6 +327,8 @@ interface PageToolbarProps {
   onSearchChange: (value: string) => void;
   results: IUserDashboard[];
   onSelect: (page: IUserDashboard) => void;
+  /** True while a typed query is waiting on the (debounced) fetch. */
+  isLoading: boolean;
 }
 
 // The dashboard's top strip (rendered above the page header): a blue “+ New”
@@ -339,6 +341,7 @@ const PageToolbar = ({
   onSearchChange,
   results,
   onSelect,
+  isLoading,
 }: PageToolbarProps) => {
   const { classes } = useStyles();
   const trimmed = search.trim();
@@ -381,7 +384,12 @@ const PageToolbar = ({
       >
         <ClickAwayListener onClickAway={() => setOpen(false)}>
           <Box>
-            <SearchField value={search} onChange={onSearchChange} placeholder='Search…' />
+            <SearchField
+              value={search}
+              onChange={onSearchChange}
+              isLoading={isLoading}
+              placeholder='Search Pages…'
+            />
 
             {open && (
               <Box className={classes.pageResults}>
@@ -416,6 +424,9 @@ const PageToolbar = ({
   );
 };
 
+// Where the currently-open dashboard page is persisted (see Dashboard).
+const OPEN_PAGE_STORAGE_KEY = 'serviceops.open-dashboard-page';
+
 const Dashboard = () => {
   const { classes } = useStyles();
   const notify = useNotification();
@@ -424,39 +435,76 @@ const Dashboard = () => {
   // search field lists the available dashboard pages (from the backend) and
   // picking a match — or creating a new page via "+ New" — opens that page.
   // `activePage` null = the home widget dashboard.
-  const [activePage, setActivePage] = React.useState<IUserDashboard | null>(null);
+  //
+  // The open page is persisted to localStorage so it survives a refresh: the
+  // useState initializer restores it on mount, and the effect below writes it
+  // back on every change (removing the key when we're on the home dashboard).
+  const [activePage, setActivePage] = React.useState<IUserDashboard | null>(
+    () => {
+      try {
+        const raw = window.localStorage.getItem(OPEN_PAGE_STORAGE_KEY);
+        return raw ? (JSON.parse(raw) as IUserDashboard) : null;
+      } catch {
+        return null;
+      }
+    },
+  );
   const [newPageOpen, setNewPageOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    try {
+      if (activePage) {
+        window.localStorage.setItem(OPEN_PAGE_STORAGE_KEY, JSON.stringify(activePage));
+      } else {
+        window.localStorage.removeItem(OPEN_PAGE_STORAGE_KEY);
+      }
+    } catch {
+      // localStorage can throw in private-browsing / quota modes — persistence
+      // is a nicety, so a failure just means the open page won't survive a reload.
+    }
+  }, [activePage]);
 
   // Search the available pages as the user types (debounced so we don't hit
   // the API on every keystroke). An empty query returns ALL pages, which is
   // what the dropdown lists the moment the Search field is clicked — the
-  // field text just filters that list live.
-  const [search, setSearch] = React.useState('');
+  // field text just filters that list live. When a page is restored from
+  // localStorage on refresh, its name seeds the field so the selection is
+  // visible immediately (and the X-cancel affordance is present).
+  const [search, setSearch] = React.useState(activePage?.name ?? '');
   const debouncedSearch = useDebounce(search, 300);
   const trimmedSearch = debouncedSearch.trim();
   const { data: searchResults = [] } = useSearchDashboardPagesQuery({
     name: trimmedSearch || undefined,
   });
+  // Spinner while the typed text is ahead of the debounced fetch — the same
+  // "search.length > 0 && search !== debouncedSearch" pattern the Priorities
+  // table search field uses.
+  const isSearchLoading = search.length > 0 && search !== debouncedSearch;
 
   const [createPage] = useCreateDashboardPageMutation();
 
-  // "+ New": create the page on the backend, then open it.
+  // "+ New": create the page on the backend, then open it. The created page's
+  // name is echoed into the search field (not cleared) so the field shows the
+  // now-selected page and its X-cancel icon appears, matching the shared
+  // SearchField's "has value → clear" affordance.
   const handleCreatePage = async (name: string, description?: string) => {
     try {
       const created = await createPage({ name, description }).unwrap();
       setActivePage(created);
       setNewPageOpen(false);
-      setSearch('');
+      setSearch(created.name);
       notify.success(`Page “${created.name}” created`);
     } catch {
       notify.error('Could not create the page. Please try again.');
     }
   };
 
-  // Search match picked → open that page and clear the field (closes dropdown).
+  // Search match picked → open that page AND echo its name into the field so
+  // the selection is visible (and the X-cancel icon shows). The dropdown
+  // closes (handled in the toolbar); typing/X-clear just re-filters.
   const handleSelectPage = (page: IUserDashboard) => {
     setActivePage(page);
-    setSearch('');
+    setSearch(page.name);
   };
 
   const isHome = activePage === null;
@@ -508,6 +556,7 @@ const Dashboard = () => {
         onSearchChange={setSearch}
         results={searchResults}
         onSelect={handleSelectPage}
+        isLoading={isSearchLoading}
       />
 
       <PageHeader
