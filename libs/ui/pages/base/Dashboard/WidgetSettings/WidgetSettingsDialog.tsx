@@ -24,6 +24,25 @@ import {
   Percent as PercentIcon,
   Speed as SpeedIcon,
   TableChart as TableChartIcon,
+  AttachMoney as AttachMoneyIcon,
+  EventAvailable as EventAvailableIcon,
+  Category as CategoryIcon,
+  TrendingUp as TrendingUpIcon,
+  EventBusy as EventBusyIcon,
+  Star as StarIcon,
+  Warning as WarningIcon,
+  Schedule as ScheduleIcon,
+  CheckCircle as CheckCircleIcon,
+  CalendarMonth as CalendarMonthIcon,
+  SentimentSatisfied as SentimentSatisfiedIcon,
+  Flag as FlagIcon,
+  Laptop as LaptopIcon,
+  DeveloperBoard as DeveloperBoardIcon,
+  ViewList as ViewListIcon,
+  Person as PersonIcon,
+  Thermostat as ThermostatIcon,
+  LaptopWindows as LaptopWindowsIcon,
+  Inventory2 as Inventory2Icon,
 } from '@mui/icons-material';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
 import { GenericAccordion } from '@serviceops/genericaccordion';
@@ -46,6 +65,7 @@ import {
   REPORT_ON_OPTIONS,
   SEE_OPTIONS,
   GROUP_BY_OPTIONS,
+  SECONDARY_GROUPING_OPTIONS,
   FILTER_FIELD_OPTIONS,
   FILTER_OPERATOR_OPTIONS,
   MAX_FILTERS,
@@ -80,6 +100,33 @@ const VIZ_ICONS: Record<string, React.ComponentType<{ sx?: object }>> = {
   percent: PercentIcon,
   gauge: SpeedIcon,
   table: TableChartIcon,
+};
+
+// Icon map for the "Choose a widget from the widget library" and "Show me…"
+// preset cards. Resolved from the preset's `icon` key.
+const PRESET_ICONS: Record<string, React.ComponentType<{ sx?: object }>> = {
+  attachMoney: AttachMoneyIcon,
+  eventAvailable: EventAvailableIcon,
+  category: CategoryIcon,
+  trendingUp: TrendingUpIcon,
+  eventBusy: EventBusyIcon,
+  star: StarIcon,
+  warning: WarningIcon,
+  schedule: ScheduleIcon,
+  checkCircle: CheckCircleIcon,
+  calendarMonth: CalendarMonthIcon,
+  sentimentSatisfied: SentimentSatisfiedIcon,
+  flag: FlagIcon,
+  laptop: LaptopIcon,
+  developerBoard: DeveloperBoardIcon,
+  speed: SpeedIcon,
+  viewList: ViewListIcon,
+  donutLarge: DonutLargeIcon,
+  person: PersonIcon,
+  thermostat: ThermostatIcon,
+  queryStats: QueryStatsIcon,
+  laptopWindows: LaptopWindowsIcon,
+  inventory2: Inventory2Icon,
 };
 
 // One "Filter N" row of the Filters accordion: field → operator → value(s).
@@ -271,17 +318,21 @@ export const WidgetSettingsDialog = ({
     });
   };
 
+  // Choosing a library widget applies its pre-filled config (name, description,
+  // report-on, grouping, viz) so it opens in a ready "edit" state in step 2.
   const handleLibraryChange = (value: string) => {
     setLibraryPreset(value);
     const preset = WIDGET_LIBRARY_PRESETS.find((p) => p.value === value);
     if (preset) {
-      setConfig((c) => ({ ...c, ...preset.config, startMode: 'library', name: '' }));
+      setConfig((c) => ({ ...c, ...preset.config, startMode: 'library' }));
     }
   };
 
+  // Choosing a "Show me…" quick start pre-fills name + description + report-on
+  // + grouping + viz for that preset (the "pre-defined format in edit mode").
   const handleShowMeChange = (value: string) => {
-    const preset = SHOW_ME_PRESETS[value] ?? {};
-    setConfig((c) => ({ ...c, showMe: value, ...preset }));
+    const preset = SHOW_ME_PRESETS[value];
+    setConfig((c) => ({ ...c, showMe: value, ...preset?.config }));
   };
 
   // Next is only gated when starting from a copy that has no source chosen.
@@ -346,6 +397,45 @@ export const WidgetSettingsDialog = ({
           );
         })}
       </div>
+    </div>
+  );
+
+  // A scrollable list of selectable preset cards (icon + bold title + helper
+  // text). Used by the "widget library" and "Show me…" modes in step 1.
+  const renderPresetCardList = (
+    cards: { value: string; label: string; icon: string; description: string }[],
+    value: string,
+    onPick: (v: string) => void,
+  ) => (
+    <div className={classes.presetCardList} role='radiogroup'>
+      {cards.map((card) => {
+        const Icon = PRESET_ICONS[card.icon] ?? SettingsIcon;
+        const selected = value === card.value;
+        return (
+          <div
+            key={card.value}
+            role='radio'
+            aria-checked={selected}
+            tabIndex={0}
+            className={`${classes.presetCard} ${selected ? classes.presetCardSelected : ''}`}
+            onClick={() => onPick(card.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onPick(card.value);
+              }
+            }}
+          >
+            <div className={classes.presetCardIcon}>
+              <Icon sx={{ fontSize: 22 }} />
+            </div>
+            <div className={classes.presetCardBody}>
+              <span className={classes.presetCardTitle}>{card.label}</span>
+              {card.description && <span className={classes.presetCardDesc}>{card.description}</span>}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -425,17 +515,17 @@ export const WidgetSettingsDialog = ({
               </div>
             )}
 
-            {startMode === 'library' && (
-              <div className={classes.sectionStack}>
-                <WidgetSearchableSelect
-                  label='Choose a widget from the library'
-                  value={libraryPreset}
-                  options={WIDGET_LIBRARY_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
-                  placeholder='Pick a library widget…'
-                  onChange={handleLibraryChange}
-                />
-              </div>
-            )}
+            {startMode === 'library' &&
+              renderPresetCardList(
+                WIDGET_LIBRARY_PRESETS.map((p) => ({
+                  value: p.value,
+                  label: p.label,
+                  icon: p.icon,
+                  description: p.description,
+                })),
+                libraryPreset,
+                handleLibraryChange,
+              )}
 
             {startMode === 'showMe' && (
               <div className={classes.sectionStack}>
@@ -525,6 +615,7 @@ export const WidgetSettingsDialog = ({
                 showFooterActions={false}
                 title='Description'
               />
+              <div className={classes.charCount}>{config.description.length}/500</div>
             </div>
 
             {renderVisualizationPicker(
@@ -580,6 +671,7 @@ export const WidgetSettingsDialog = ({
             <div className={classes.twoColRow}>
               <WidgetSearchableSelect
                 label='Also report on…'
+                required
                 value={config.alsoReportOn}
                 options={REPORT_ON_OPTIONS}
                 placeholder='Optional second metric'
@@ -613,7 +705,7 @@ export const WidgetSettingsDialog = ({
               <WidgetSearchableSelect
                 label='Secondary Grouping (Advanced Visualization Type)'
                 value={config.secondaryGrouping}
-                options={GROUP_BY_OPTIONS}
+                options={SECONDARY_GROUPING_OPTIONS}
                 placeholder='— No secondary grouping —'
                 onChange={(v) => patch({ secondaryGrouping: v })}
               />

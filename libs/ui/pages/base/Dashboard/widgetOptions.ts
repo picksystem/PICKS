@@ -21,6 +21,8 @@ export const REPORT_ON_OPTIONS: IWidgetOption[] = [
   { value: 'countNonRecurring', label: 'Count (of Non-recurring Tickets)' },
   { value: 'countRecurring', label: 'Count (of Recurring Tickets)' },
   { value: 'count', label: 'Count (of Tickets)' },
+  { value: 'completedTicketCountLast7Days', label: 'Completed Ticket Count (Last 7 Days)' },
+  { value: 'createdTicketCountLast7Days', label: 'Created Ticket Count (Last 7 Days)' },
   { value: 'estimatedHours', label: 'Estimated Hours' },
   { value: 'firstResponseHours', label: 'First Response Hours' },
   { value: 'hoursBilled', label: 'Hours Billed' },
@@ -102,57 +104,462 @@ export const WIDGET_TYPE_OPTIONS: IWidgetOption[] = [
   { value: 'list', label: 'List' },
 ];
 
-/** "What do you want to see?" natural-language quick starts (step 1, "Show me…"). */
-export const SEE_ME_OPTIONS: IWidgetOption[] = [
-  { value: 'totalRevenueLastMonth', label: 'Show me my total revenue billed last month' },
-  { value: 'openTicketsByClient', label: 'Show me open tickets by client' },
-  { value: 'ticketsCreatedThisWeek', label: 'Show me tickets created this week' },
-  { value: 'slaRiskTickets', label: 'Show me tickets at risk of SLA breach' },
+/**
+ * "What do you want to see?" natural-language quick starts (step 1, "Show me…").
+ * Rendered as a single searchable dropdown in step 1; the selected value pre-fills
+ * a widget preset (see SHOW_ME_PRESETS) for the "pre-defined format in edit mode".
+ */
+export interface IShowMeOption extends IWidgetOption {}
+
+export const SEE_ME_OPTIONS: IShowMeOption[] = [
+  { value: 'revenueLastMonth', label: 'Show me my total revenue billed last month' },
+  { value: 'pendingRevenue6Months', label: 'Show me my forecasted pending revenue for the next 6 months' },
+  { value: 'contractsExpiringSoon', label: 'Show me contracts expiring soon' },
+  { value: 'assetsWithoutContract', label: 'Show me assets not associated with a Contract/Service' },
+  {
+    value: 'subscriptionsExpiringByCustomer',
+    label: 'Show me my subscriptions expiring within a set number of days, by type of customer',
+  },
+  {
+    value: 'sweetsActionItem',
+    label: 'Show me tickets in a sweets Action item (Customer Note Added, Escalated, etc.)',
+  },
   { value: 'unassignedTickets', label: 'Show me unassigned tickets' },
+  { value: 'slaBreaching', label: 'Show me tickets close to breaching SLA or that have breached SLA' },
+  { value: 'openTicketsByPriority', label: 'Show me open tickets by priority including Due Date and Ticket Age' },
+  { value: 'slaAvgDuration', label: 'Show me the average-duration of completed tickets by SLA' },
+  {
+    value: 'ticketsCreatedClosedRange',
+    label: 'Show me tickets created and closed in a specific date range',
+  },
+  { value: 'ticketsInspected', label: 'Show me tickets that have been inspected' },
+  { value: 'activeProjects', label: 'Show me all currently active projects' },
+  { value: 'calendarEvents', label: 'Show me my upcoming calendar events' },
+  { value: 'projectTaskBoard', label: 'Show me my project task board schedule or running view' },
+  {
+    value: 'customerFeeling',
+    label: 'Show me how my customers feel about their interactions with our company',
+  },
+  {
+    value: 'thermometerRatings',
+    label:
+      'Show me tickets with negative, neutral, and positive service thermometer ratings over the last 30 days',
+  },
+  { value: 'hoursWorkedOrTimeOff', label: 'Show me hours worked by employee or time off taken' },
+  {
+    value: 'pipelineByPriority',
+    label:
+      'Show me active opportunities in my sales pipeline for a specific date range based on Priority Closed Date',
+  },
 ];
 
-/** Sensible config pre-fills for each "Show me…" quick start. */
-export const SHOW_ME_PRESETS: Record<string, Partial<IWidgetConfig>> = {
-  totalRevenueLastMonth: {
-    reportOn: 'hoursBilled',
-    seeReportOn: 'sum',
-    groupBy: 'client',
-    display: 'top10',
+/**
+ * Sensible config pre-fills for each "Show me…" quick start. Choosing one in
+ * step 1 applies this config (name, description, report-on, grouping, viz) so
+ * the widget opens in a sensible "pre-defined" state in step 2.
+ */
+export interface IShowMePreset {
+  config: Partial<IWidgetConfig>;
+}
+
+export const SHOW_ME_PRESETS: Record<string, IShowMePreset> = {
+  revenueLastMonth: {
+    config: {
+      name: 'Total Revenue Billed (Last Month)',
+      description: 'Total revenue billed last month',
+      reportOn: 'hoursBilled',
+      seeReportOn: 'sum',
+      groupBy: 'client',
+      display: 'top10',
+    },
   },
-  openTicketsByClient: { reportOn: 'count', seeReportOn: 'count', groupBy: 'client', display: 'top10' },
-  ticketsCreatedThisWeek: { reportOn: 'count', seeReportOn: 'count', groupBy: 'ageInDays', display: 'top10' },
-  slaRiskTickets: { reportOn: 'count', seeReportOn: 'count', groupBy: 'status', display: 'top10' },
-  unassignedTickets: { reportOn: 'count', seeReportOn: 'count', groupBy: 'priority', display: 'top5' },
+  pendingRevenue6Months: {
+    config: {
+      name: 'Forecasted Pending Revenue (Next 6 Months)',
+      description: 'Forecasted pending revenue for the next 6 months',
+      reportOn: 'hoursToBeScheduled',
+      seeReportOn: 'sum',
+      groupBy: 'month',
+      display: 'all',
+    },
+  },
+  contractsExpiringSoon: {
+    config: {
+      name: 'Contracts Expiring Soon',
+      description: 'Assets with a contract expiry date that are not set to renew',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'client',
+      display: 'top10',
+    },
+  },
+  assetsWithoutContract: {
+    config: {
+      name: 'Assets Without a Contract/Service',
+      description: 'Assets not associated with a Contract/Service',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'client',
+      display: 'top10',
+    },
+  },
+  subscriptionsExpiringByCustomer: {
+    config: {
+      name: 'Subscriptions Expiring by Customer',
+      description: 'My subscriptions expiring within a set number of days, by type of customer',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'clientType',
+      display: 'top10',
+    },
+  },
+  sweetsActionItem: {
+    config: {
+      name: 'Sweets Action Item',
+      description: 'Tickets in a sweets Action item (Customer Note Added, Escalated, etc.)',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'status',
+      display: 'top10',
+    },
+  },
+  unassignedTickets: {
+    config: {
+      name: 'Unassigned Tickets',
+      description: 'Unassigned tickets',
+      reportOn: 'unassignedRecurring',
+      seeReportOn: 'count',
+      groupBy: 'priority',
+      display: 'top5',
+    },
+  },
+  slaBreaching: {
+    config: {
+      name: 'Tickets at Risk of Breaching SLA',
+      description: 'Tickets close to breaching SLA or that have already breached SLA',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'priority',
+      display: 'top10',
+    },
+  },
+  openTicketsByPriority: {
+    config: {
+      name: 'Open Tickets by Priority',
+      description: 'Open tickets by priority, including Due Date and Ticket Age',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'priority',
+      secondaryGrouping: 'dueDate',
+      display: 'top10',
+    },
+  },
+  slaAvgDuration: {
+    config: {
+      name: 'Avg Duration of Completed Tickets by SLA',
+      description: 'The average number of hours worked on completed tickets resolved by SLA',
+      reportOn: 'resolvedHours',
+      seeReportOn: 'average',
+      groupBy: 'slaPausedNextEvent',
+      display: 'top10',
+    },
+  },
+  ticketsCreatedClosedRange: {
+    config: {
+      name: 'Tickets Created vs. Completed (Last 7 Days)',
+      description:
+        'Are you completing more tickets than you are creating? This widget shows the total number of tickets that were created vs. completed over the last 7 days.',
+      reportOn: 'createdTicketCountLast7Days',
+      alsoReportOn: 'completedTicketCountLast7Days',
+      seeReportOn: 'count',
+      seeAlsoReportOn: 'count',
+      plotSeparateAxis: false,
+      groupBy: 'day',
+      secondaryGrouping: '',
+      display: 'all',
+    },
+  },
+  ticketsInspected: {
+    config: {
+      name: 'Tickets Inspected',
+      description: 'Tickets that have been inspected',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'status',
+      display: 'all',
+    },
+  },
+  activeProjects: {
+    config: {
+      name: 'Currently Active Projects',
+      description: 'All currently active projects',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'status',
+      display: 'all',
+    },
+  },
+  calendarEvents: {
+    config: {
+      name: 'Upcoming Calendar Events',
+      description: 'My upcoming calendar events',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'dueDate',
+      display: 'all',
+    },
+  },
+  projectTaskBoard: {
+    config: {
+      name: 'My Project Task Board',
+      description: 'My project task board, in schedule or running view',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'status',
+      display: 'all',
+    },
+  },
+  customerFeeling: {
+    config: {
+      name: 'Customer Interaction Ratings',
+      description: 'How my customers feel about their interactions with our company',
+      reportOn: 'surveyScore',
+      seeReportOn: 'average',
+      groupBy: 'client',
+      display: 'top10',
+    },
+  },
+  thermometerRatings: {
+    config: {
+      name: 'Service Thermometer Ratings (Last 30 Days)',
+      description:
+        'Tickets with negative, neutral, and positive service thermometer ratings over the last 30 days',
+      reportOn: 'surveyScore',
+      seeReportOn: 'average',
+      groupBy: 'month',
+      display: 'top10',
+      advancedViz: 'percent',
+    },
+  },
+  hoursWorkedOrTimeOff: {
+    config: {
+      name: 'Hours Worked / Time Off by Employee',
+      description: 'Hours worked by employee or time off taken',
+      reportOn: 'hoursBilled',
+      seeReportOn: 'sum',
+      groupBy: 'primaryResource',
+      display: 'top10',
+    },
+  },
+  pipelineByPriority: {
+    config: {
+      name: 'Active Pipeline Opportunities by Priority',
+      description: 'Active opportunities in my sales pipeline for a specific date range, by priority',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'priority',
+      display: 'top10',
+    },
+  },
 };
 
 /** Widget-library presets ("Choose a widget from the widget library"). */
 export interface IWidgetLibraryPreset {
   value: string;
   label: string;
+  /** MUI icon key shown on the left of the library card. */
+  icon: string;
+  /** Card helper text shown under the title. */
+  description: string;
   /** Config a widget created from this preset starts with. */
   config: Partial<IWidgetConfig>;
 }
 
 export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
   {
-    value: 'open-by-client',
-    label: 'Open Tickets by Client',
-    config: { name: 'Open Tickets by Client', reportOn: 'count', groupBy: 'client', display: 'top10' },
+    value: 'all-alerts-by-device',
+    label: 'All Alerts by Device Type (Last 90 Days)',
+    icon: 'laptop',
+    description: 'Which device types are the most problematic? RMM alert tickets by device type.',
+    config: {
+      name: 'All Alerts by Device Type (Last 90 Days)',
+      description: 'Which device types are the most problematic? RMM alert tickets by device type.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'createDateMonth',
+      secondaryGrouping: 'installedProductDeviceType',
+      display: 'all',
+      basicViz: 'column',
+    },
   },
   {
-    value: 'my-open-by-priority',
-    label: 'My Open Tickets by Priority',
-    config: { name: 'My Open Tickets by Priority', reportOn: 'count', groupBy: 'priority', display: 'top5' },
+    value: 'all-alerts-by-manufacturer',
+    label: 'All Alerts by Manufacturer (Last 90 Days)',
+    icon: 'developerBoard',
+    description: 'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
+    config: {
+      name: 'All Alerts by Manufacturer (Last 90 Days)',
+      description: 'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'product',
+      display: 'top10',
+      basicViz: 'donut',
+    },
   },
   {
-    value: 'created-this-week',
-    label: 'Tickets Created This Week',
-    config: { name: 'Tickets Created This Week', reportOn: 'count', groupBy: 'ageInDays', display: 'all' },
+    value: 'avg-duration-by-sla',
+    label: 'Average Duration of Completed Tickets by SLA',
+    icon: 'speed',
+    description: 'The average hours worked on completed tickets resolved within the defined SLA window.',
+    config: {
+      name: 'Average Duration of Completed Tickets by SLA',
+      description: 'The average hours worked on completed tickets resolved within the defined SLA window.',
+      reportOn: 'resolvedHours',
+      seeReportOn: 'average',
+      groupBy: 'slaPausedNextEvent',
+      display: 'top10',
+      basicViz: 'column',
+    },
   },
   {
-    value: 'sla-at-risk',
-    label: 'SLA at Risk Summary',
-    config: { name: 'SLA at Risk Summary', reportOn: 'count', groupBy: 'status', display: 'top10' },
+    value: 'avg-hours-by-month',
+    label: 'Avg Hours Worked per Completed Ticket (by Month)',
+    icon: 'calendarMonth',
+    description: 'Are service completions trending faster? Average hours worked per completed ticket by month.',
+    config: {
+      name: 'Avg Hours Worked per Completed Ticket (by Month)',
+      description: 'Are service completions trending faster? Average hours worked per completed ticket by month.',
+      reportOn: 'hoursBilled',
+      seeReportOn: 'average',
+      groupBy: 'dueDate',
+      display: 'all',
+      basicViz: 'line',
+    },
+  },
+  {
+    value: 'avg-hours-by-queue',
+    label: 'Avg Hours Worked per Completed Ticket (by Queue)',
+    icon: 'viewList',
+    description: 'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
+    config: {
+      name: 'Avg Hours Worked per Completed Ticket (by Queue)',
+      description: 'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
+      reportOn: 'hoursBilled',
+      seeReportOn: 'average',
+      groupBy: 'queue',
+      display: 'top10',
+      basicViz: 'bar',
+    },
+  },
+  {
+    value: 'backup-tickets-30d',
+    label: 'Backup Tickets in the Last 30 Days by Organization',
+    icon: 'donutLarge',
+    description:
+      'How many Datto tickets related to backup have been created recently? RMM alert tickets by organization.',
+    config: {
+      name: 'Backup Tickets in the Last 30 Days by Organization',
+      description:
+        'How many Datto tickets related to backup have been created recently? RMM alert tickets by organization.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'client',
+      display: 'top10',
+      basicViz: 'pie',
+    },
+  },
+  {
+    value: 'completed-by-resource',
+    label: 'Completed Tickets by Resource (Last 10 Days)',
+    icon: 'person',
+    description: 'Which resources have been completing the most tickets over the last 10 days.',
+    config: {
+      name: 'Completed Tickets by Resource (Last 10 Days)',
+      description: 'Which resources have been completing the most tickets over the last 10 days.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'primaryResource',
+      display: 'top5',
+      basicViz: 'column',
+    },
+  },
+  {
+    value: 'thermometer-rating',
+    label: 'Count of Tickets with Service Thermometer Rating',
+    icon: 'thermostat',
+    description: 'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
+    config: {
+      name: 'Count of Tickets with Service Thermometer Rating',
+      description: 'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
+      reportOn: 'surveyScore',
+      seeReportOn: 'average',
+      groupBy: 'status',
+      display: 'top10',
+      advancedViz: 'percent',
+    },
+  },
+  {
+    value: 'created-vs-completed',
+    label: 'Created vs Completed Alerts (Last 7 Days)',
+    icon: 'queryStats',
+    description: 'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
+    config: {
+      name: 'Created vs Completed Alerts (Last 7 Days)',
+      description: 'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
+      reportOn: 'count',
+      alsoReportOn: 'resolutionPlanHours',
+      seeReportOn: 'count',
+      seeAlsoReportOn: 'count',
+      groupBy: 'ageInDays',
+      display: 'all',
+      advancedViz: 'combo',
+    },
+  },
+  {
+    value: 'datto-alerts-by-os',
+    label: 'Datto Alerts By Device OS Version',
+    icon: 'laptopWindows',
+    description: 'Which Datto alerts are open and what are the OS versions of the associated devices.',
+    config: {
+      name: 'Datto Alerts By Device OS Version',
+      description: 'Which Datto alerts are open and what are the OS versions of the associated devices.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'product',
+      display: 'top10',
+      basicViz: 'bar',
+    },
+  },
+  {
+    value: 'datto-alerts-by-priority',
+    label: 'Datto Alerts by Priority',
+    icon: 'flag',
+    description: 'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
+    config: {
+      name: 'Datto Alerts by Priority',
+      description: 'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'priority',
+      display: 'top5',
+      basicViz: 'funnel',
+    },
+  },
+  {
+    value: 'datto-alerts-by-product',
+    label: 'Datto Alerts by Product',
+    icon: 'inventory2',
+    description: 'What products have been generating Datto alerts and how many alerts by product.',
+    config: {
+      name: 'Datto Alerts by Product',
+      description: 'What products have been generating Datto alerts and how many alerts by product.',
+      reportOn: 'count',
+      seeReportOn: 'count',
+      groupBy: 'product',
+      display: 'top10',
+      basicViz: 'stackedBar',
+    },
   },
 ];
 
@@ -202,12 +609,37 @@ export const GROUP_BY_OPTIONS: IWidgetOption[] = [
   { value: 'clientCategory', label: 'Client Category' },
   { value: 'clientPortalRequestType', label: 'Client Portal Request Type' },
   { value: 'clientType', label: 'Client Type' },
+  { value: 'createDateMonth', label: 'Create Date Month' },
+  { value: 'createDateYear', label: 'Create Date Year' },
+  { value: 'completedDateMonth', label: 'Completed Date Month' },
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'quarter', label: 'Quarter' },
+  { value: 'year', label: 'Year' },
   { value: 'queue', label: 'Queue' },
   { value: 'status', label: 'Status' },
   { value: 'priority', label: 'Priority' },
   { value: 'primaryResource', label: 'Primary Resource' },
   { value: 'dueDate', label: 'Due Date' },
   { value: 'product', label: 'Product' },
+];
+
+/** "Secondary Grouping (Advanced Visualization Type)" — a secondary,
+ *  device/product-aware grouping list, separate from the primary Group By. */
+export const SECONDARY_GROUPING_OPTIONS: IWidgetOption[] = [
+  { value: 'installedProductDeviceType', label: 'Installed Product Device Type' },
+  { value: 'installedProductManufacturer', label: 'Installed Product Manufacturer' },
+  { value: 'installedProductOs', label: 'Installed Product OS' },
+  { value: 'installedProductVersion', label: 'Installed Product Version' },
+  { value: 'deviceType', label: 'Device Type' },
+  { value: 'manufacturer', label: 'Manufacturer' },
+  { value: 'os', label: 'Operating System' },
+  { value: 'product', label: 'Product' },
+  { value: 'classification', label: 'Classification' },
+  { value: 'queue', label: 'Queue' },
+  { value: 'status', label: 'Status' },
+  { value: 'priority', label: 'Priority' },
 ];
 
 /** Filter row: field → operator → value(s) */

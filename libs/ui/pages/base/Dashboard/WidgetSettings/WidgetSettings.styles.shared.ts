@@ -388,4 +388,69 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     color: theme.palette.text.secondary,
     marginTop: theme.spacing(0.25),
   },
+
+  // ── Preset card lists ("Choose a widget from the widget library" / "Show me…") ─
+  // A scrollable stack of selectable preset cards, each with a radio, a
+  // leading icon, a bold title and a helper description — matching the
+  // reference "Add Widget" step 1.
+  presetCardList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: theme.spacing(1),
+    maxHeight: 340,
+    overflow: 'auto',
+    paddingRight: theme.spacing(0.5),
+  },
+
+  presetCard: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: theme.spacing(1),
+    border: '1px solid',
+    borderColor: theme.palette.divider,
+    borderRadius: 10,
+    padding: theme.spacing(1, 1.25),
+    cursor: 'pointer',
+    backgroundColor: theme.palette.common.white,
+    transition: 'all 0.15s ease',
+    '&:hover': { borderColor: theme.palette.primary.main },
+  },
+
+  presetCardSelected: {
+    border: '2px solid',
+    borderColor: theme.palette.primary.main,
+    backgroundColor: 'rgba(37, 99, 235, 0.05)',
+  },
+
+  presetCardIcon: {
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    color: theme.palette.primary.main,
+  },
+
+  presetCardBody: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    minWidth: 0,
+  },
+
+  presetCardTitle: {
+    fontSize: '0.82rem',
+    fontWeight: 700,
+    color: theme.palette.text.primary,
+    lineHeight: 1.2,
+  },
+
+  presetCardDesc: {
+    fontSize: '0.72rem',
+    color: theme.palette.text.secondary,
+    lineHeight: 1.3,
+  },
 });
