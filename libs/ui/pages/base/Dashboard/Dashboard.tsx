@@ -37,14 +37,24 @@ import {
   Typography as DSTypography,
 } from '../../../components';
 import { useStyles } from './styles';
+import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
+import {
+  IDashboardWidget,
+  IWidgetConfig,
+  DASHBOARD_WIDGETS_STORAGE_KEY,
+  REPORT_ON_OPTIONS,
+  GROUP_BY_OPTIONS,
+} from './widgetOptions';
 
 interface WidgetCardProps {
   title: string;
   total?: number;
+  /** When present the card's "Remove" menu item removes the widget from the dashboard. */
+  onRemove?: () => void;
   children: React.ReactNode;
 }
 
-const WidgetCard = ({ title, total, children }: WidgetCardProps) => {
+const WidgetCard = ({ title, total, onRemove, children }: WidgetCardProps) => {
   const { classes } = useStyles();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
 
@@ -71,7 +81,16 @@ const WidgetCard = ({ title, total, children }: WidgetCardProps) => {
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         >
           <MenuItem onClick={() => setAnchorEl(null)}>Refresh</MenuItem>
-          <MenuItem onClick={() => setAnchorEl(null)}>Remove</MenuItem>
+          {onRemove && (
+            <MenuItem
+              onClick={() => {
+                setAnchorEl(null);
+                onRemove();
+              }}
+            >
+              Remove
+            </MenuItem>
+          )}
         </Menu>
       </Box>
       {total !== undefined && (
@@ -165,6 +184,37 @@ const HorizontalBarChart = ({
     </Box>
   );
 };
+
+/**
+ * A compact "what does this widget do" line for the saved-widget card:
+ * report-on metric + group-by + active filter count, e.g.
+ * "Count · grouped by Queue · 2 filters".
+ */
+const widgetSummary = (config: IWidgetConfig): string => {
+  const parts: string[] = [
+    // REPORT_LABELS[config.reportOn] ?? config.reportOn || 'Count',
+  ];
+  if (config.groupBy) {
+    parts.push(`grouped by ${GROUP_LABELS[config.groupBy] ?? config.groupBy}`);
+  }
+  const activeFilters = (config.filters ?? []).filter(
+    (f) => f.field && f.values.length > 0,
+  );
+  if (activeFilters.length) parts.push(`${activeFilters.length} filter${activeFilters.length > 1 ? 's' : ''}`);
+  return parts.join(' · ');
+};
+
+// Short labels for the summary line, reusing the same option lists the
+// settings dialog offers.
+const REPORT_LABELS: Record<string, string> = Object.fromEntries(
+  REPORT_ON_OPTIONS.map((o) => [o.value, o.label.replace(' (of Tickets)', '')]),
+);
+const GROUP_LABELS: Record<string, string> = Object.fromEntries(
+  GROUP_BY_OPTIONS.map((o) => [o.value, o.label]),
+);
+
+/** The MUI md size (1–12 of 12 columns) for a widget's 1–4 column config. */
+const widgetMdSize = (size: number): number => Math.min(12, Math.max(3, Math.round((size / 4) * 12)));
 
 /** Strip the RichTextEditor's markdown-like markers for a plain display string. */
 const plainDescription = (value: string): string =>
@@ -451,6 +501,50 @@ const Dashboard = () => {
   );
   const [newPageOpen, setNewPageOpen] = React.useState(false);
 
+  // "+ Add Widget": opens the Widget Settings dialog. Created widgets are
+  // persisted client-side in localStorage (no widget-config backend model
+  // exists yet — UserDashboardItem is just title/subtitle entries) and render
+  // in a "Custom Widgets" row at the bottom of the home dashboard.
+  const [widgetDialogOpen, setWidgetDialogOpen] = React.useState(false);
+  const [widgets, setWidgets] = React.useState<IDashboardWidget[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(DASHBOARD_WIDGETS_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as IDashboardWidget[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  React.useEffect(() => {
+    try {
+      if (widgets.length) {
+        window.localStorage.setItem(DASHBOARD_WIDGETS_STORAGE_KEY, JSON.stringify(widgets));
+      } else {
+        window.localStorage.removeItem(DASHBOARD_WIDGETS_STORAGE_KEY);
+      }
+    } catch {
+      // Same as the open-page persistence: a localStorage failure just means
+      // custom widgets won't survive a reload — not fatal.
+    }
+  }, [widgets]);
+
+  const handleSaveWidget = (config: IWidgetConfig) => {
+    const widget: IDashboardWidget = {
+      id: `widget-${Date.now()}`,
+      title: config.name.trim(),
+      config,
+    };
+    setWidgets((prev) => [...prev, widget]);
+    setWidgetDialogOpen(false);
+    notify.success(`Widget “${widget.title}” added to the dashboard`);
+  };
+
+  const handleRemoveWidget = (id: string) => {
+    const removed = widgets.find((w) => w.id === id);
+    setWidgets((prev) => prev.filter((w) => w.id !== id));
+    notify.success(`Widget “${removed?.title ?? ''}” removed`);
+  };
+
   React.useEffect(() => {
     try {
       if (activePage) {
@@ -575,11 +669,30 @@ const Dashboard = () => {
         onCreate={handleCreatePage}
       />
 
+      <WidgetSettingsDialog
+        open={widgetDialogOpen}
+        onClose={() => setWidgetDialogOpen(false)}
+        onSave={handleSaveWidget}
+      />
+
       {isHome ? (
         <>
           <Box className={classes.dashboardHeader}>
             <Box />
-            <Box className={classes.addWidgetButton}>+ Add Widget</Box>
+            <DSButton
+              size='small'
+              variant='contained'
+              startIcon={<AddIcon />}
+              sx={{
+                textTransform: 'none',
+                bgcolor: '#2563eb',
+                '&:hover': { bgcolor: '#2563eb' },
+                borderRadius: '6px',
+              }}
+              onClick={() => setWidgetDialogOpen(true)}
+            >
+              Add Widget
+            </DSButton>
           </Box>
 
           {/* Row 1: 4 stat/empty widgets */}
@@ -644,6 +757,35 @@ const Dashboard = () => {
               </GridItem>
             </MUIGrid>
           </Grid>
+
+          {/* Saved custom widgets (from the "+ Add Widget" dialog). The
+              width preset chosen in the dialog's Layout section maps onto
+              the md size of the dashboard grid. */}
+          {widgets.length > 0 && (
+            <Grid className={classes.widgetGrid}>
+              <MUIGrid container spacing={3}>
+                {widgets.map((widget) => (
+                  <GridItem
+                    key={widget.id}
+                    xs={12}
+                    md={widgetMdSize(widget.config.size)}
+                  >
+                    <WidgetCard
+                      title={widget.title}
+                      onRemove={() => handleRemoveWidget(widget.id)}
+                    >
+                      <EmptyWidget />
+                      <DSTypography
+                        text={widgetSummary(widget.config)}
+                        variant='caption'
+                        className={classes.emptyWidgetText}
+                      />
+                    </WidgetCard>
+                  </GridItem>
+                ))}
+              </MUIGrid>
+            </Grid>
+          )}
         </>
       ) : (
         <Box className={classes.newTabPage}>
