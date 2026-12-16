@@ -17,11 +17,20 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     [theme.breakpoints.down('sm')]: { gridTemplateColumns: '1fr' },
   },
 
-  // Stack of rows inside a Filters accordion — one Filter row per line.
+  // The "+ Add filter" button row: sits at the top-right of the Filters
+  // section, above the filter boxes (matching the reference mockup).
+  addFilterRow: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    marginBottom: theme.spacing(1.5),
+  },
+
+  // Stack of rows inside a Filters accordion — one Filter box per line, with
+  // a 22px gap between the boxes so the panels don't crowd each other.
   filterList: {
     display: 'flex',
     flexDirection: 'column',
-    gap: theme.spacing(1.5),
+    gap: '22px',
   },
 
   // A single filter row: [field select][operator select][value select] —
@@ -39,8 +48,62 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     fontSize: '0.7rem',
     fontWeight: 600,
     color: '#64748b',
-    marginBottom: theme.spacing(0.25),
+    marginBottom: theme.spacing(0.5),
     display: 'block',
+  },
+
+  // Each filter row is wrapped in a bordered, rounded panel. The "Filter N"
+  // caption sits on the top-left of the border (a fieldset/legend look), the
+  // same treatment as the Basic / Advanced visualization panels. The box has
+  // generous padding so the three fields sit with breathing room inside it.
+  filterBox: {
+    position: 'relative',
+    border: '1px solid #e2e8f0',
+    borderRadius: 12,
+    backgroundColor: theme.palette.common.white,
+    padding: '22px 20px 18px',
+  },
+
+  filterBoxCaption: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    transform: 'translateY(-50%)',
+    backgroundColor: theme.palette.common.white,
+    padding: '0 6px',
+    fontSize: '0.78rem',
+    fontWeight: 700,
+    color: theme.palette.primary.main,
+    whiteSpace: 'nowrap',
+  },
+
+  // "×" that removes the current filter row. It's centred exactly on the box's
+  // top-right corner so it sits on the border (overlapping it) — matching the
+  // reference where the circle straddles the panel's top-right edge.
+  filterBoxRemove: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    // Centre the circle exactly on the box's top-right corner point so it
+    // straddles the border, and keep it above the input row.
+    transform: 'translate(50%, -50%)',
+    zIndex: 2,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: 26,
+    height: 26,
+    borderRadius: '50%',
+    backgroundColor: theme.palette.common.white,
+    border: '1px solid #cbd5e1',
+    color: theme.palette.text.secondary,
+    cursor: 'pointer',
+    transition: 'all 0.15s ease',
+    '&:hover': {
+      backgroundColor: '#dc2626',
+      border: '1px solid #dc2626',
+      color: '#fff',
+    },
   },
 
   // Small caption helper under a control group (mirrors the Priority dialog's
@@ -284,19 +347,22 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     display: 'flex',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    alignItems: 'center',
     gap: theme.spacing(1),
   },
 
   vizIcon: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 2,
     border: '2px solid transparent',
     cursor: 'pointer',
-    color: theme.palette.text.secondary,
+    // The reference renders the unselected glyphs in a dark charcoal (near
+    // black); on selection they switch to the accent colour.
+    color: '#374151',
     transition: 'all 0.15s ease',
     '&:hover': { backgroundColor: 'rgba(37, 99, 235, 0.06)' },
   },

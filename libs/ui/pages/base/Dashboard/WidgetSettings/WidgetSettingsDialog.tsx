@@ -1,6 +1,7 @@
 import React from 'react';
-import { Box, IconButton } from '@mui/material';
+import { Box, IconButton, Tooltip } from '@mui/material';
 import {
+  Add as AddIcon,
   Close as CloseIcon,
   Settings as SettingsIcon,
   DataObject as DataObjectIcon,
@@ -91,11 +92,13 @@ const FilterRow = ({
   index,
   row,
   onRowChange,
+  onRemove,
   optionsForField,
 }: {
   index: number;
   row: IFilterRow;
   onRowChange: (patch: Partial<IFilterRow>) => void;
+  onRemove?: () => void;
   optionsForField: (field: string) => { value: string; label: string }[];
 }) => {
   const { classes } = useStyles();
@@ -106,8 +109,27 @@ const FilterRow = ({
   const isMulti = row.operator === 'in' || row.operator === 'notIn';
 
   return (
-    <Box>
-      <div className={classes.filterRowLabel}>Filter {index + 1}</div>
+    <div className={classes.filterBox}>
+      <span className={classes.filterBoxCaption}>Filter {index + 1}</span>
+      {onRemove && (
+        <Tooltip title='Remove filter' arrow>
+          <span
+            className={classes.filterBoxRemove}
+            role='button'
+            tabIndex={0}
+            aria-label={`Remove filter ${index + 1}`}
+            onClick={onRemove}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onRemove();
+              }
+            }}
+          >
+            <CloseIcon sx={{ fontSize: 16 }} />
+          </span>
+        </Tooltip>
+      )}
       <div className={classes.filterRow}>
         <WidgetSearchableSelect
           value={row.field}
@@ -139,7 +161,7 @@ const FilterRow = ({
           />
         )}
       </div>
-    </Box>
+    </div>
   );
 };
 
@@ -204,6 +226,27 @@ export const WidgetSettingsDialog = ({
         filters.push({ field: '', operator: 'eq', values: [] });
       }
       filters[index] = { ...filters[index], ...p };
+      return { ...c, filters };
+    });
+  }, []);
+
+  // "+ Add filter" — append an empty row (Filter 1 is always present, so the
+  // list starts at 1). Capped at MAX_FILTERS.
+  const addFilter = React.useCallback(() => {
+    setConfig((c) => {
+      const filters = [...c.filters];
+      if (filters.length >= MAX_FILTERS) return c;
+      filters.push({ field: '', operator: 'eq', values: [] });
+      return { ...c, filters };
+    });
+  }, []);
+
+  // Remove a filter row. Filter 1 is the minimum, so the remove control is
+  // hidden on the first row; removing any later row just drops it.
+  const removeFilter = React.useCallback((index: number) => {
+    setConfig((c) => {
+      if (c.filters.length <= 1) return c;
+      const filters = c.filters.filter((_, i) => i !== index);
       return { ...c, filters };
     });
   }, []);
@@ -298,7 +341,7 @@ export const WidgetSettingsDialog = ({
                 if (!preset.disabled && (e.key === 'Enter' || e.key === ' ')) onPick(preset.value);
               }}
             >
-              <Icon sx={{ fontSize: 26 }} />
+              <Icon sx={{ fontSize: 30 }} />
             </div>
           );
         })}
@@ -589,17 +632,31 @@ export const WidgetSettingsDialog = ({
       {/* ── Filters ──────────────────────────────────────────────────────── */}
       <GenericAccordion
         title='Filters'
-        subtitle={`Up to ${MAX_FILTERS} field / operator / value rules`}
+        subtitle='Field / operator / value rules (Filter 1 always shown)'
         icon={<FilterListIcon fontSize='small' />}
         accent='#2563eb'
       >
         <Box>
+          {/* "+ Add filter" — top-right, above the filter boxes (reference).
+              Filter 1 is always present; the button appends more up to MAX. */}
+          {(config.filters.length ? config.filters.length : 1) < MAX_FILTERS && (
+            <div className={classes.addFilterRow}>
+              <DSButton
+                variant='outlined'
+                size='small'
+                startIcon={<AddIcon />}
+                label='Add filter'
+                onClick={addFilter}
+              />
+            </div>
+          )}
           <div className={classes.filterList}>
-            {Array.from({ length: MAX_FILTERS }, (_, i) => (
+            {(config.filters.length ? config.filters : [emptyFilter]).map((filter, i) => (
               <FilterRow
                 key={i}
                 index={i}
-                row={config.filters[i] ?? emptyFilter}
+                row={filter}
+                onRemove={i > 0 ? () => removeFilter(i) : undefined}
                 onRowChange={(p) => updateFilter(i, p)}
                 optionsForField={optionsForField}
               />
@@ -617,7 +674,7 @@ export const WidgetSettingsDialog = ({
       >
         <Box>
           <div className={classes.sectionStack}>
-            <div className={classes.twoColRow}>
+            <div style={{ width: '50%' }}>
               <WidgetSearchableSelect
                 label='Default Board'
                 value={config.board}
@@ -625,17 +682,13 @@ export const WidgetSettingsDialog = ({
                 placeholder='Search board layouts…'
                 onChange={(v) => patch({ board: v })}
               />
-              <div>
-                <DSCheckbox
-                  label='Open in Board View Automatically when the widget is clicked'
-                  size='small'
-                  checked={config.openBoardAutomatically}
-                  onChange={(_: any, checked: boolean) =>
-                    patch({ openBoardAutomatically: checked })
-                  }
-                />
-              </div>
             </div>
+            <DSCheckbox
+              label='Open in Board View Automatically when the widget is clicked'
+              size='small'
+              checked={config.openBoardAutomatically}
+              onChange={(_: any, checked: boolean) => patch({ openBoardAutomatically: checked })}
+            />
           </div>
         </Box>
       </GenericAccordion>

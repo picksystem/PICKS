@@ -327,7 +327,9 @@ export const DEFAULT_WIDGET_CONFIG: IWidgetConfig = {
   groupBy: '',
   secondaryGrouping: '',
   includeNoneGroup: false,
-  filters: [],
+  // Start with a single empty filter row so "Filter 1" is always visible; the
+  // "+ Add filter" button appends more (up to MAX_FILTERS).
+  filters: [{ field: '', operator: 'eq', values: [] }],
   board: '',
   openBoardAutomatically: false,
   sortBy: 'priorityDesc',
