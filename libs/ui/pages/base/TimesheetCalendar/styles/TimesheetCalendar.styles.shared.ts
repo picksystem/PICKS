@@ -162,30 +162,7 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     '&:hover': { backgroundColor: '#f1f5f9', borderColor: '#94a3b8' },
   },
 
-  legend: {
-    display: 'flex' as const,
-    flexWrap: 'wrap' as const,
-    gap: theme.spacing(2),
-    marginLeft: 'auto' as const,
-  },
-
-  legendItem: {
-    display: 'flex' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing(0.75),
-    fontSize: '0.78rem',
-    color: '#475569',
-  },
-
-  /* the square swatch in the calendar legend — matches the full-day tints */
-  legendSwatch: {
-    width: 14,
-    height: 14,
-    borderRadius: 3,
-    display: 'inline-block' as const,
-  },
-
-  /* the thin line swatch in the calendar legend — matches the timesheet
+  /* the thin line swatch in the KPI strip — matches the timesheet
      status line under a day */
   legendLine: {
     width: 18,
@@ -211,18 +188,24 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     opacity: 0.3,
   },
 
-  /* ── Year grid: twelve mini months, four across on wide screens. Each
-     month block gets its own card so the twelve read as twelve distinct
-     months; on wide screens they sit on a white card shell behind them
-     (see `.calendarCard .yearGrid` below) so nested cards never show a
-     white-on-white seam. */
+  /* ── Year grid: twelve mini months, two tables side by side per row.
+     Each month block sits inside the white card shell (see `.calendarCard`)
+     so the twelve read as two columns of distinct months; on narrow screens
+     they drop to a single column. */
   yearGrid: {
     display: 'grid' as const,
-    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-    gap: theme.spacing(1.5),
-    [theme.breakpoints.down('lg')]: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
-    [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-    [theme.breakpoints.down('sm')]: { gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' },
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: theme.spacing(2),
+    /* month blocks carry their own bottom margin for the stacked layout —
+       the grid gap handles spacing here instead. Each table gets its own
+       1px border + radius so the twelve read as distinct bordered panels */
+    '& > *': {
+      marginBottom: 0,
+      border: '1px solid #e5e7eb',
+      borderRadius: 8,
+      padding: theme.spacing(1.25, 1, 1.5),
+    },
+    [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' },
   },
 
   /* One month block — white with a 1px border, sitting inside the year's
@@ -531,29 +514,5 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     backgroundColor: TODAY_GRAY,
     borderRadius: 1,
     marginTop: 'auto',
-  },
-
-  /* ── Legend (same rows as the dashboard card, centered under the grid) ── */
-  dgLegend: {
-    display: 'flex' as const,
-    flexWrap: 'wrap' as const,
-    justifyContent: 'center' as const,
-    gap: theme.spacing(2),
-    marginTop: theme.spacing(1.5),
-  },
-
-  dgLegendItem: {
-    display: 'flex' as const,
-    alignItems: 'center' as const,
-    gap: theme.spacing(0.75),
-    fontSize: '0.8rem',
-    color: '#475569',
-  },
-
-  dgLegendLine: {
-    width: 18,
-    height: 4,
-    borderRadius: 2,
-    display: 'inline-block' as const,
   },
 });

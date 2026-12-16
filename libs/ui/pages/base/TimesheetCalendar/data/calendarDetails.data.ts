@@ -238,22 +238,9 @@ export const matchesSearch = (d: TimesheetDay, query: string): boolean => {
   return q.split(/\s+/).every((word) => facets.some((f) => f.includes(word)));
 };
 
-/** Legend rows — one per status. The dashboard legend draws every row with
- * a thin line swatch (even the full-day tints), so this list carries no
- * shape of its own. Rejected is deliberately absent — it renders
- * colourless, so a legend swatch would be a lie. */
-export const CALENDAR_LEGEND: { label: string; status: DayStatus }[] = [
-  { label: 'Draft', status: 'draft' },
-  { label: 'Pending for Approval', status: 'pending' },
-  { label: 'Approved', status: 'approved' },
-  { label: 'Missed Entry', status: 'missed' },
-  { label: 'PTO', status: 'pto' },
-  { label: 'Public Holiday', status: 'holiday' },
-];
-
 /** KPI strip ordering — the five statuses the calendar actually counts
  * (rejected days are colourless and are NOT recorded entries, so they are
- * deliberately excluded — the same reason CALENDAR_LEGEND omits them). */
+ * deliberately excluded). */
 export const KPI_STATUSES: DayStatus[] = [
   'draft',
   'pending',

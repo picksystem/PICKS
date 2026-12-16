@@ -18,7 +18,6 @@ import {
   buildCalendarWeek,
   buildCalendarMonthWeeks,
   buildCalendarYear,
-  CALENDAR_LEGEND,
   CALENDAR_VIEW_OPTIONS,
   FULL_DAY_STATUSES,
   KPI_STATUSES,
@@ -418,49 +417,28 @@ const TimesheetCalendar = () => {
     return !weeks.flat().some((c) => c.inMonth && cellMatches(c));
   };
 
-  /* The colour legend — the same rows as the dashboard card, centered
-     under the grid. */
-  const renderLegend = () => (
-    <MuiBox className={classes.dgLegend}>
-      {/* today marker */}
-      <MuiBox className={classes.dgLegendItem}>
-        <span className={classes.dgLegendLine} style={{ backgroundColor: '#94a3b8' }} />
-        Today
-      </MuiBox>
-      {CALENDAR_LEGEND.map((item) => (
-        <MuiBox key={item.status} className={classes.dgLegendItem}>
-          <span
-            className={classes.dgLegendLine}
-            style={{ backgroundColor: STATUS_COLORS[item.status] }}
-          />
-          {item.label}
-        </MuiBox>
-      ))}
-    </MuiBox>
-  );
-
   /* ── Month view: the single focused month, rendered exactly like the
      dashboard's calendar card ── */
   const renderMonthView = () => (
     <MuiBox className={classes.calendarCard}>
       {renderMonthGrid(monthWeeks, `m-${focus.year}-${focus.monthIndex}`)}
-      {renderLegend()}
     </MuiBox>
   );
 
   /* ── Year view: all twelve months of the year, each in the dashboard's
-     calendar-card layout, stacked in the shared card shell ── */
+     calendar-card layout, two tables per row in the shared card shell ── */
   const renderYearView = () => (
     <MuiBox className={classes.calendarCard}>
-      {yearMonths.map(({ monthIndex, weeks }) =>
-        renderMonthGrid(
-          weeks,
-          `y-${year}-${monthIndex}`,
-          `${MONTH_NAMES[monthIndex]} ${year}`,
-          monthBlockDimmed(monthIndex, weeks, year),
-        ),
-      )}
-      {renderLegend()}
+      <MuiBox className={classes.yearGrid}>
+        {yearMonths.map(({ monthIndex, weeks }) =>
+          renderMonthGrid(
+            weeks,
+            `y-${year}-${monthIndex}`,
+            `${MONTH_NAMES[monthIndex]} ${year}`,
+            monthBlockDimmed(monthIndex, weeks, year),
+          ),
+        )}
+      </MuiBox>
     </MuiBox>
   );
 
