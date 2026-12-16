@@ -778,6 +778,7 @@ const Dashboard = () => {
         open={widgetDialogOpen}
         onClose={() => setWidgetDialogOpen(false)}
         onSave={handleSaveWidget}
+        widgets={widgets}
       />
 
       {/* “+ Add Widget” + 3-dot page-actions strip, rendered directly below

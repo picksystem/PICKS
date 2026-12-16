@@ -24,10 +24,12 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     gap: theme.spacing(1.5),
   },
 
-  // A single filter row: [field select][operator select][value select]
+  // A single filter row: [field select][operator select][value select] —
+  // three equal-width columns so the three searchable fields line up and
+  // match in width across every row.
   filterRow: {
     display: 'grid',
-    gridTemplateColumns: '110px 130px 1fr',
+    gridTemplateColumns: '1fr 1fr 1fr',
     gap: theme.spacing(1),
     alignItems: 'center',
     [theme.breakpoints.down('md')]: { gridTemplateColumns: '1fr 1fr', gridAutoRows: 'min-content' },
@@ -98,6 +100,88 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     marginBottom: theme.spacing(1.5),
   },
 
+  // ── Searchable single-select (Data / Board sections) ─────────────────────
+  // Container for a "Type to search" single-select: a small text field with a
+  // search/clear adornment plus an absolute Paper dropdown of filterable
+  // options — the same treatment the Add Approved Estimate dialog uses for
+  // its Ticket Type / Service Line / Application / Queue fields.
+  searchableField: {
+    position: 'relative',
+    minWidth: 0,
+  },
+
+  // Small bold caption rendered above a searchable single-select (the mockup
+  // shows "What do you want to report on?" / "Group Data By" as captions,
+  // not floating TextField labels).
+  searchableLabel: {
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    color: '#475569',
+    marginBottom: theme.spacing(0.5),
+    display: 'block',
+  },
+
+  // ── Filter value picker (a Select-shaped trigger box holding the chips) ──
+  valuePicker: {
+    width: '100%',
+    minWidth: 0,
+    display: 'flex',
+    alignItems: 'center',
+    minHeight: 40,
+    padding: '4px 36px 4px 8px',
+    boxSizing: 'border-box',
+    border: '1px solid',
+    borderColor: theme.palette.divider,
+    borderRadius: 8,
+    backgroundColor: theme.palette.common.white,
+    cursor: 'pointer',
+    transition: 'border-color 0.15s ease',
+    '&:hover': { borderColor: 'rgba(37, 99, 235, 0.4)' },
+  },
+
+  valuePickerPlaceholder: {
+    fontSize: '0.8rem',
+    color: theme.palette.text.secondary,
+  },
+
+  // ── Filter value chips ("In list" / "Not in list" multi-select) ──────────
+  valueChips: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 4,
+    alignItems: 'center',
+    width: '100%',
+  },
+
+  valueChip: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: '2px 4px 2px 8px',
+    borderRadius: 6,
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    border: '1px solid rgba(37, 99, 235, 0.25)',
+    whiteSpace: 'nowrap',
+  },
+
+  valueChipLabel: {
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    color: theme.palette.text.primary,
+    maxWidth: 120,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+
+  valueChipRemove: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
+    color: theme.palette.text.secondary,
+    '&:hover': { color: theme.palette.primary.main },
+  },
+
   // ── Checkbox grid (Options section: Show axis labels / trendline / total) ─
   checkboxGrid: {
     display: 'grid',
@@ -112,5 +196,130 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     display: 'flex',
     flexDirection: 'column',
     gap: theme.spacing(2),
+  },
+
+  // ── Add Widget wizard, step 1 ──────────────────────────────────────────────
+  // Two-column layout: "What do you want to do?" radios on the left, the
+  // context-dependent pickers (Entity / Widget Type / What do you want to
+  // see?) on the right — matching the Add Widget reference mockups.
+  stepGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: theme.spacing(2, 3),
+    alignItems: 'start',
+    [theme.breakpoints.down('sm')]: { gridTemplateColumns: '1fr' },
+  },
+
+  // Bold section caption used above the "What do you want to do?" radios and
+  // above each step's footer.
+  stepCaption: {
+    fontSize: '0.78rem',
+    fontWeight: 700,
+    color: theme.palette.text.primary,
+    marginBottom: theme.spacing(1),
+    display: 'block',
+  },
+
+  // Step footer: a thin top divider with the step's action buttons. In step 1
+  // the single "Next →" button sits right; in step 2 "← Previous" sits left and
+  // "Finish" sits right.
+  stepFooter: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(3),
+    paddingTop: theme.spacing(2),
+    borderTop: '1px solid #e2e8f0',
+  },
+
+  stepFooterSpacer: { flex: 1 },
+
+  // ── General section (step 2) ──────────────────────────────────────────────
+  // Entity (left) and Widget Name/Label (right) — two equal-width columns,
+  // matching the reference layout.
+  generalGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: theme.spacing(1.5, 2),
+    alignItems: 'start',
+    [theme.breakpoints.down('sm')]: { gridTemplateColumns: '1fr' },
+  },
+
+  // Read-only "Entity" display (shows the record type chosen in step 1).
+  entityDisplay: {
+    fontSize: '0.9rem',
+    fontWeight: 700,
+    color: theme.palette.text.primary,
+  },
+
+  // ── Visualization-type pickers (Basic / Advanced) ───────────────────────
+  // Each group is a bordered, rounded panel. The caption ("Basic Visualization
+  // Type") sits on the top-left of the border — a fieldset/legend look, matching
+  // the target "Add Widget" reference. The icon row fills the box width.
+  vizBox: {
+    position: 'relative',
+    border: '1px solid #e2e8f0',
+    borderRadius: 12,
+    backgroundColor: theme.palette.common.white,
+    padding: '18px 18px 16px',
+  },
+
+  vizBoxCaption: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    transform: 'translateY(-50%)',
+    backgroundColor: theme.palette.common.white,
+    padding: '0 6px',
+    fontSize: '0.78rem',
+    fontWeight: 700,
+    color: theme.palette.primary.main,
+    whiteSpace: 'nowrap',
+  },
+
+  // A row of visualization-type icon buttons (Basic / Advanced). Icons are
+  // evenly distributed across the box width, like the reference mockups.
+  vizRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1),
+  },
+
+  vizIcon: {
+    width: 52,
+    height: 52,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 2,
+    border: '2px solid transparent',
+    cursor: 'pointer',
+    color: theme.palette.text.secondary,
+    transition: 'all 0.15s ease',
+    '&:hover': { backgroundColor: 'rgba(37, 99, 235, 0.06)' },
+  },
+
+  vizIconSelected: {
+    border: '2px solid',
+    borderColor: theme.palette.primary.main,
+    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.15)',
+  },
+
+  vizIconDisabled: {
+    opacity: 0.35,
+    cursor: 'not-allowed',
+    '&:hover': { backgroundColor: 'transparent' },
+  },
+
+  // Character counter under the Description textarea (General section),
+  // right-aligned and unobtrusive.
+  charCount: {
+    textAlign: 'right',
+    fontSize: '0.7rem',
+    color: theme.palette.text.secondary,
+    marginTop: theme.spacing(0.25),
   },
 });
