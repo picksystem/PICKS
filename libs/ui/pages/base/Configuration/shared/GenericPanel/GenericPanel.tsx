@@ -461,6 +461,14 @@ interface GenericPanelProps {
    */
   toolbarExtra?: React.ReactNode;
   /**
+   * Custom action buttons for the "a row is selected" toolbar state, rendered
+   * in place of the default Edit / Delete / Clear row. `row` is the selected
+   * row (or null). Use this (with a row click) when per-row actions should
+   * live in the panel toolbar instead of an inline action column. A "Clear"
+   * button is always kept alongside it so the selection can be reset.
+   */
+  selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
+  /**
    * Optional cross-field validator. When provided, the returned message is
    * rendered as an inline error at the bottom of the form and blocks submit
    * (greys the Submit button). Re-evaluates on every form change.
@@ -620,11 +628,15 @@ interface PanelContentProps {
   /** Extra controls (e.g. dropdown filters) rendered between the New button
    * and the search field, only in the "nothing selected" toolbar state. */
   toolbarExtra?: React.ReactNode;
+  /** Custom action buttons for the "a row is selected" toolbar state, shown
+   * in place of the default Edit / Delete row (Clear is always kept). */
+  selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
 }
 
 const PanelContent = memo(
   ({
     config,
+    filtered,
     selectedId,
     search,
     isSearchLoading = false,
@@ -637,9 +649,14 @@ const PanelContent = memo(
     enableEditButton = true,
     enableDeleteButton = true,
     toolbarExtra,
+    selectedToolbarExtra,
   }: PanelContentProps) => {
     const { classes } = useStyles();
     const hasSelection = selectedId !== null;
+    /* The row the toolbar's custom actions act on. Resolved by id so the
+       buttons always reflect the actually-selected row, even if the data
+       reshuffled between renders. */
+    const selectedRow = filtered.find((r) => r.id === selectedId) ?? null;
 
     return (
       <Paper
@@ -733,47 +750,62 @@ const PanelContent = memo(
             </Box>
           ) : (
             <>
-              {enableEditButton && (
-                <Button
-                  size='small'
-                  variant='contained'
-                  startIcon={<EditIcon />}
-                  onClick={onEditClick}
-                  sx={{
-                    textTransform: 'none',
-                    bgcolor: '#2d5ebb',
-                    '&:hover': { bgcolor: '#2d5ebb' },
-                  }}
-                >
-                  Edit
-                </Button>
+              {selectedToolbarExtra ? (
+                /* Custom row actions (e.g. the leave table's Edit / Cancel
+                   time-off buttons). Falls back to the default Edit/Delete
+                   buttons when no custom slot is supplied. */
+                selectedToolbarExtra(selectedRow)
+              ) : (
+                <>
+                  {enableEditButton && (
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<EditIcon />}
+                      onClick={onEditClick}
+                      sx={{
+                        textTransform: 'none',
+                        bgcolor: '#2d5ebb',
+                        '&:hover': { bgcolor: '#2d5ebb' },
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  {enableDeleteButton && (
+                    <Button
+                      size='small'
+                      variant='outlined'
+                      color='error'
+                      startIcon={<DeleteIcon />}
+                      onClick={onDeleteClick}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </>
               )}
-              {enableDeleteButton && (
+              {selectedToolbarExtra ? (
+                /* The leave table's custom row actions replace the whole
+                   toolbar group — no default Clear alongside them. */
+                null
+              ) : (
                 <Button
                   size='small'
                   variant='outlined'
-                  color='error'
-                  startIcon={<DeleteIcon />}
-                  onClick={onDeleteClick}
-                  sx={{ textTransform: 'none' }}
+                  startIcon={<ClearIcon />}
+                  onClick={onClearClick}
+                  sx={{
+                    textTransform: 'none',
+                    borderColor: '#2d5ebb',
+                    color: '#2d5ebb',
+                    '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
+                  }}
                 >
-                  Delete
+                  Clear
                 </Button>
               )}
-              <Button
-                size='small'
-                variant='outlined'
-                startIcon={<ClearIcon />}
-                onClick={onClearClick}
-                sx={{
-                  textTransform: 'none',
-                  borderColor: '#2d5ebb',
-                  color: '#2d5ebb',
-                  '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
-                }}
-              >
-                Clear
-              </Button>
             </>
           )}
         </Box>
@@ -806,6 +838,7 @@ const StandardPanel = memo(
     hideHeader = false,
     hideToolbar = false,
     toolbarExtra,
+    selectedToolbarExtra,
     fitContent = false,
     fixedLayout = false,
   }: {
@@ -827,6 +860,7 @@ const StandardPanel = memo(
     hideHeader?: boolean;
     hideToolbar?: boolean;
     toolbarExtra?: React.ReactNode;
+    selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
     fitContent?: boolean;
     fixedLayout?: boolean;
   }) => {
@@ -862,6 +896,7 @@ const StandardPanel = memo(
             enableEditButton={enableEditButton}
             enableDeleteButton={enableDeleteButton}
             toolbarExtra={toolbarExtra}
+            selectedToolbarExtra={selectedToolbarExtra}
           />
         )}
 
@@ -906,6 +941,7 @@ const PlainPanel = memo(
     enableDeleteButton = true,
     hideToolbar = false,
     toolbarExtra,
+    selectedToolbarExtra,
     plainAsSection = false,
     fitContent = false,
     fixedLayout = false,
@@ -928,6 +964,7 @@ const PlainPanel = memo(
     enableDeleteButton?: boolean;
     hideToolbar?: boolean;
     toolbarExtra?: React.ReactNode;
+    selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
     /** Render as a plain rounded section (accent header band + toolbar +
      * table) with NO accordion wrapper — for dashboards that want the
      * panel look without the collapsible chevron. */
@@ -972,6 +1009,7 @@ const PlainPanel = memo(
               enableEditButton={enableEditButton}
               enableDeleteButton={enableDeleteButton}
               toolbarExtra={toolbarExtra}
+              selectedToolbarExtra={selectedToolbarExtra}
             />
           )}
           <Paper elevation={0} sx={{ borderRadius: 0 }}>
@@ -1028,6 +1066,7 @@ const PlainPanel = memo(
               enableEditButton={enableEditButton}
               enableDeleteButton={enableDeleteButton}
               toolbarExtra={toolbarExtra}
+              selectedToolbarExtra={selectedToolbarExtra}
             />
           )}
 
@@ -1082,6 +1121,7 @@ export const GenericPanel = forwardRef<GenericPanelHandle, GenericPanelProps>(
       fitContent = false,
       fixedLayout = false,
       toolbarExtra,
+      selectedToolbarExtra,
       disableRowSelection = false,
       validate,
       validateFields,
@@ -1496,6 +1536,7 @@ export const GenericPanel = forwardRef<GenericPanelHandle, GenericPanelProps>(
         fitContent,
         fixedLayout,
         toolbarExtra,
+        selectedToolbarExtra,
       }),
       [
         config,

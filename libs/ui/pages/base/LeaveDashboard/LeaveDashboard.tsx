@@ -364,58 +364,54 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
         );
       },
     },
-    {
-      /* Row-level actions: "Cancel time-off" (submitted only) and
-         "Edit time-off" (submitted / cancelled). Each first opens a
-         confirmation dialog before the mutation runs. */
-      id: 'action',
-      label: 'Action',
-      minWidth: 200,
-      sortable: false,
-      filterable: false,
-      format: (_v, row) => {
-        const leaveRow = row as unknown as LeaveRow;
-        const request = leaveRequests.find((r) => r.id === leaveRow.id);
-        const canEdit = leaveRow.status === 'submitted' || leaveRow.status === 'cancelled';
-        return (
-          <Stack direction='row' spacing={1}>
-            {leaveRow.status === 'submitted' && (
-              <Button
-                variant='outlined'
-                size='small'
-                startIcon={<CancelIcon />}
-                sx={{
-                  textTransform: 'none',
-                  color: '#d32f2f',
-                  borderColor: '#d32f2f',
-                  '&:hover': { borderColor: '#d32f2f' },
-                }}
-                onClick={() => request && setCancelTarget(request)}
-              >
-                Cancel time-off
-              </Button>
-            )}
-            {canEdit && (
-              <Button
-                variant='outlined'
-                size='small'
-                startIcon={<EditIcon />}
-                sx={{
-                  textTransform: 'none',
-                  color: '#2d5ebb',
-                  borderColor: '#2d5ebb',
-                  '&:hover': { borderColor: '#2d5ebb' },
-                }}
-                onClick={() => request && setEditConfirmTarget(request)}
-              >
-                Edit time-off
-              </Button>
-            )}
-          </Stack>
-        );
-      },
-    },
   ];
+
+  /* Per-row actions for the history table now live in the panel toolbar
+     (surfaced when a row is clicked, via `selectedToolbarExtra`) rather than
+     an inline "Action" column — "Edit time-off" (submitted / cancelled) and
+     "Cancel time-off" (submitted) buttons, same confirmation-first flow. */
+  const renderHistoryRowActions = (row: Record<string, unknown> | null) => {
+    if (!row) return null;
+    const leaveRow = row as unknown as LeaveRow;
+    const request = leaveRequests.find((r) => r.id === leaveRow.id);
+    const canEdit = leaveRow.status === 'submitted' || leaveRow.status === 'cancelled';
+    return (
+      <Stack direction='row' spacing={1}>
+        {canEdit && (
+          <Button
+            variant='outlined'
+            size='small'
+            startIcon={<EditIcon />}
+            sx={{
+              textTransform: 'none',
+              color: '#2d5ebb',
+              borderColor: '#2d5ebb',
+              '&:hover': { borderColor: '#2d5ebb', bgcolor: 'rgba(45,94,187,0.08)' },
+            }}
+            onClick={() => request && setEditConfirmTarget(request)}
+          >
+            Edit time-off
+          </Button>
+        )}
+        {leaveRow.status === 'submitted' && (
+          <Button
+            variant='outlined'
+            size='small'
+            startIcon={<CancelIcon />}
+            sx={{
+              textTransform: 'none',
+              color: '#d32f2f',
+              borderColor: '#d32f2f',
+              '&:hover': { borderColor: '#d32f2f', bgcolor: 'rgba(211,47,47,0.08)' },
+            }}
+            onClick={() => request && setCancelTarget(request)}
+          >
+            Cancel time-off
+          </Button>
+        )}
+      </Stack>
+    );
+  };
 
   const requestColumns: Column<PanelRow>[] = [
     { id: 'employee', label: 'Employee', minWidth: 220 },
@@ -563,7 +559,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
     <Box className={classes.container}>
       {!hideHeader && (
         <PageHeader
-          title='Personal Time Off'
+          title='Personal Leave'
           description='Track your leave balance, submitted requests, and approvals.'
           className={classes.pageHeader}
         />
@@ -667,6 +663,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
               onClick={() => setCreateOpen(true)}
             />
           }
+          selectedToolbarExtra={renderHistoryRowActions}
         />
 
         <GenericPanel
