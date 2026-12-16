@@ -290,7 +290,7 @@ const TimesheetCalendar = () => {
     navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
   };
 
-  const renderDgDayCell = (d: CalendarMonthDay, keyPrefix: string) => {
+  const renderDgDayCell = (d: CalendarMonthDay, keyPrefix: string, tall = false) => {
     const status = getDayStatus(d);
     const isOutside = !d.inMonth;
     const fullDay = FULL_DAY_STATUSES[status];
@@ -303,7 +303,7 @@ const TimesheetCalendar = () => {
     return (
       <MuiBox
         key={`${keyPrefix}-${d.year}-${d.monthIndex}-${d.day}`}
-        className={cx(classes.dgDayCell, dimmed && classes.matchDim)}
+        className={cx(classes.dgDayCell, tall && classes.dgDayCellWeek, dimmed && classes.matchDim)}
         onClick={isOutside ? undefined : () => openDay(d)}
         sx={{
           position: 'relative' as const,
@@ -339,14 +339,14 @@ const TimesheetCalendar = () => {
     );
   };
 
-  const renderDgWeekRow = (week: CalendarMonthDay[], keyPrefix: string) => {
+  const renderDgWeekRow = (week: CalendarMonthDay[], keyPrefix: string, tall = false) => {
     const disabled = isWeekBeforeMin(week);
     return (
       <MuiBox
         key={`${keyPrefix}-w${week[0]?.year}-${week[0]?.monthIndex}-${week[0]?.day}`}
         className={classes.dgWeek}
       >
-        {week.map((d) => renderDgDayCell(d, keyPrefix))}
+        {week.map((d) => renderDgDayCell(d, keyPrefix, tall))}
         <MuiBox
           className={cx(classes.dgWeekMarks, disabled && classes.dgWeekMarksFaded)}
           sx={{ cursor: disabled ? 'default' : 'pointer' }}
@@ -387,6 +387,7 @@ const TimesheetCalendar = () => {
     keyPrefix: string,
     title?: string,
     dimmed = false,
+    tall = false,
   ) => (
     <MuiBox key={keyPrefix} className={cx(classes.dgMonthBlock, dimmed && classes.matchDim)}>
       {title && <Typography className={classes.dgMonthTitle}>{title}</Typography>}
@@ -399,7 +400,7 @@ const TimesheetCalendar = () => {
         {/* the marker strip has no header of its own */}
         <MuiBox className={classes.dgWeekMarkSpacer} />
       </MuiBox>
-      {weeks.map((w, wi) => renderDgWeekRow(w, `${keyPrefix}-${wi}`))}
+      {weeks.map((w, wi) => renderDgWeekRow(w, `${keyPrefix}-${wi}`, tall))}
     </MuiBox>
   );
 
@@ -442,64 +443,19 @@ const TimesheetCalendar = () => {
     </MuiBox>
   );
 
-  /* ── Week view: seven day cards for the focused week, framed by the
-     shared card shell ── */
+  /* ── Week view: the focused week rendered in the dashboard's calendar
+     grid — the same navy weekday band, day cells, status rules and the
+     far-right edit / add marker strip as the month view, with a single
+     week row ── */
   const renderWeekView = () => (
     <MuiBox className={classes.calendarCard}>
-      <MuiBox className={classes.weekGrid}>
-        {weekDays.map((d, idx) => {
-          const status = getDayStatus(d);
-          const times = getDayTimes(d);
-          const line = statusLine(status);
-          const fill = statusFill(status);
-          const dimmed = hasSearch && !cellMatches(d);
-          return (
-            <MuiBox
-              key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
-              className={cx(classes.weekDayCard, dimmed && classes.matchDim)}
-              onClick={() => openDay(d)}
-              sx={fill ? { backgroundColor: fill } : null}
-            >
-              <MuiBox className={classes.weekDayHeader}>
-                <Typography className={classes.weekDayName}>{WEEKDAY_NAMES[idx]}</Typography>
-                <Typography
-                  className={cx(classes.weekDayNumber, !d.inMonth && classes.weekDayNumberOutside)}
-                >
-                  {d.day}
-                </Typography>
-                <Typography className={classes.weekDayMonth}>
-                  {MONTH_NAMES[d.monthIndex].slice(0, 3)}
-                </Typography>
-              </MuiBox>
-              <MuiBox className={classes.weekTimes}>
-                {times.length > 0 ? (
-                  times.map((t, i) => (
-                    <span key={i} className={classes.weekTimeChip}>
-                      {t}
-                    </span>
-                  ))
-                ) : (
-                  <Typography className={classes.weekEmpty}>
-                    {status === 'holiday'
-                      ? 'Public Holiday'
-                      : status === 'pto'
-                        ? 'PTO'
-                        : status === 'rejected'
-                          ? 'Rejected — refill entry'
-                          : 'No entry'}
-                  </Typography>
-                )}
-              </MuiBox>
-              {/* status line (if any) */}
-              {line && (
-                <MuiBox className={classes.weekStatusRule} style={{ backgroundColor: line }} />
-              )}
-              {/* today grey marker */}
-              {isToday(d.year, d.monthIndex, d.day) && <MuiBox className={classes.todayLine} />}
-            </MuiBox>
-          );
-        })}
-      </MuiBox>
+      {renderMonthGrid(
+        [weekDays.map((d) => ({ ...d, times: d.times ?? [] }))],
+        `wk-${focus.year}-${focus.monthIndex}-${focus.day}`,
+        periodLabel,
+        false,
+        true,
+      )}
     </MuiBox>
   );
 
@@ -567,13 +523,8 @@ const TimesheetCalendar = () => {
           {/* spacer pushes the right group to the far edge */}
           <MuiBox sx={{ flex: 1 }} />
 
-          {/* search + view tabs grouped on the right */}
+          {/* search + view tabs grouped on the right — view buttons first, then search */}
           <MuiBox sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <SearchField
-              value={search}
-              onChange={setSearch}
-              placeholder='Search day, month or status'
-            />
             <MuiBox className={classes.viewTabs} role='tablist' aria-label='Calendar view'>
               {CALENDAR_VIEW_OPTIONS.map((opt) => (
                 <button
@@ -587,6 +538,12 @@ const TimesheetCalendar = () => {
                 </button>
               ))}
             </MuiBox>
+            <SearchField
+              value={search}
+              onChange={setSearch}
+              placeholder='Search day, month or status'
+              width={220}
+            />
           </MuiBox>
         </MuiBox>
       </MuiBox>

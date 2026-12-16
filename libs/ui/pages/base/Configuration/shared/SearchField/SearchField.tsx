@@ -58,6 +58,7 @@ const SearchFieldComponent: React.FC<DSSearchFieldProps> = ({
   isLoading = false,
   className,
   sx,
+  width = 160,
 }) => {
   const { cx, classes } = useStyles();
   const hasValue = value.length > 0;
@@ -71,6 +72,7 @@ const SearchFieldComponent: React.FC<DSSearchFieldProps> = ({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={cx(classes.input, className)}
+        style={{ width }}
         slotProps={{
           input: {
             endAdornment: (

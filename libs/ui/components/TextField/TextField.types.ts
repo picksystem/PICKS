@@ -37,4 +37,7 @@ export interface DSTextFieldProps {
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  /** Inline style forwarded to the underlying MUI TextField root (e.g. to
+   *  override a wrapper's default width with a per-instance value). */
+  style?: React.CSSProperties;
 }

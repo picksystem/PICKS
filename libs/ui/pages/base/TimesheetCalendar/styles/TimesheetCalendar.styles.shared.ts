@@ -116,7 +116,12 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   viewTab: {
-    padding: `${theme.spacing(0.5)} ${theme.spacing(1.75)}`,
+    /* fixed height so the control lines up with the 30px search field
+       (28px tab + the container's 1px top/bottom border = 30px) */
+    display: 'inline-flex' as const,
+    alignItems: 'center' as const,
+    height: 28,
+    padding: `0 ${theme.spacing(1.75)}`,
     fontSize: '0.8rem',
     fontWeight: 600,
     color: '#475569',
@@ -277,114 +282,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     '&:hover': { transform: 'scale(1.12)' },
   },
 
-  /* padding cells before the 1st / after the last day */
-  dayCellEmpty: {
-    visibility: 'hidden' as const,
-    pointerEvents: 'none' as const,
-  },
-
-  /* today's cell gets a dark grey fill so it stands out from the tinted statuses */
-  dayCellToday: {
-    backgroundColor: '#e2e8f0',
-    fontWeight: 800,
-    color: '#1e293b',
-  },
-
-  /* the 2px grey line that marks "today" in the year and week views */
-  todayLine: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: TODAY_GRAY,
-  },
-
-  /* ── Week view: seven wide day cards for the selected week ── */
-  weekGrid: {
-    display: 'grid' as const,
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-    gap: theme.spacing(1),
-    [theme.breakpoints.down('lg')]: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' },
-    [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' },
-    [theme.breakpoints.down('sm')]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
-  },
-
-  weekDayCard: {
-    border: '1px solid #e5e7eb',
-    borderRadius: 8,
-    background: '#fff',
-    padding: theme.spacing(1.25, 1),
-    minHeight: 140,
-    display: 'flex' as const,
-    flexDirection: 'column' as const,
-    gap: theme.spacing(0.75),
-    cursor: 'pointer' as const,
-    transition: 'border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease',
-    '&:hover': {
-      borderColor: '#93c5fd',
-      boxShadow: '0 2px 8px rgba(37,99,235,0.10)',
-    },
-  },
-
-  weekDayHeader: {
-    display: 'flex' as const,
-    alignItems: 'baseline' as const,
-    gap: theme.spacing(0.5),
-  },
-
-  weekDayName: {
-    fontSize: '0.68rem',
-    fontWeight: 700,
-    letterSpacing: '0.04em',
-    textTransform: 'uppercase' as const,
-    color: '#64748b',
-  },
-
-  weekDayNumber: {
-    fontSize: '1.1rem',
-    fontWeight: 700,
-    color: '#1e293b',
-  },
-
-  weekDayNumberOutside: {
-    color: '#cbd5e1',
-  },
-
-  weekDayMonth: {
-    fontSize: '0.6rem',
-    color: '#94a3b8',
-  },
-
-  weekTimes: {
-    display: 'flex' as const,
-    flexDirection: 'column' as const,
-    gap: 4,
-    flex: 1,
-  },
-
-  weekTimeChip: {
-    display: 'inline-flex' as const,
-    alignItems: 'center' as const,
-    fontSize: '0.7rem',
-    fontWeight: 600,
-    color: '#334155',
-    backgroundColor: '#f1f5f9',
-    borderRadius: 4,
-    padding: `2px ${theme.spacing(0.5)}`,
-    width: 'fit-content' as const,
-  },
-
-  weekEmpty: {
-    fontSize: '0.7rem',
-    color: '#cbd5e1',
-    fontStyle: 'italic' as const,
-  },
-
-  /* the coloured status rule under a week card — 4px, matching the
-     dashboard card's line thickness */
-  weekStatusRule: {
-    height: 4,
-    borderRadius: 2,
-  },
-
   /* ── Dashboard-style month grid ("dg" = dashboard grid) — the month and
      year views render the calendar exactly the way the timesheet dashboard
      card does: a navy header band (7 day columns + the narrow right-side
@@ -479,6 +376,12 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     transition: 'background-color 120ms ease, opacity 120ms ease',
     '&:nth-child(7n)': { borderRight: 'none' },
     '&:hover': { backgroundColor: 'rgba(37,99,235,0.04)' },
+  },
+
+  /* week view renders a single week row, so its cells can breathe taller
+     than the month/year views (which stack 4–6 rows per month) */
+  dgDayCellWeek: {
+    minHeight: 160,
   },
 
   dgDayNumber: {
