@@ -45,13 +45,7 @@ import {
 } from '../../../components';
 import { useStyles } from './styles';
 import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
-import {
-  IDashboardWidget,
-  IWidgetConfig,
-  DEFAULT_WIDGET_CONFIG,
-  REPORT_ON_OPTIONS,
-  GROUP_BY_OPTIONS,
-} from './widgetOptions';
+import { IDashboardWidget, IWidgetConfig, DEFAULT_WIDGET_CONFIG } from './widgetOptions';
 
 interface WidgetCardProps {
   title: string;
@@ -192,36 +186,51 @@ const HorizontalBarChart = ({
   );
 };
 
-/**
- * A compact "what does this widget do" line for the saved-widget card:
- * report-on metric + group-by + active filter count, e.g.
- * "Count · grouped by Queue · 2 filters".
- */
-const widgetSummary = (config: IWidgetConfig): string => {
-  const parts: string[] = [
-    // REPORT_LABELS[config.reportOn] ?? config.reportOn || 'Count',
-  ];
-  if (config.groupBy) {
-    parts.push(`grouped by ${GROUP_LABELS[config.groupBy] ?? config.groupBy}`);
-  }
-  const activeFilters = (config.filters ?? []).filter(
-    (f) => f.field && f.values.length > 0,
-  );
-  if (activeFilters.length) parts.push(`${activeFilters.length} filter${activeFilters.length > 1 ? 's' : ''}`);
-  return parts.join(' · ');
-};
-
-// Short labels for the summary line, reusing the same option lists the
-// settings dialog offers.
-const REPORT_LABELS: Record<string, string> = Object.fromEntries(
-  REPORT_ON_OPTIONS.map((o) => [o.value, o.label.replace(' (of Tickets)', '')]),
-);
-const GROUP_LABELS: Record<string, string> = Object.fromEntries(
-  GROUP_BY_OPTIONS.map((o) => [o.value, o.label]),
-);
-
 /** The MUI md size (1–12 of 12 columns) for a widget's 1–4 column config. */
 const widgetMdSize = (size: number): number => Math.min(12, Math.max(3, Math.round((size / 4) * 12)));
+
+/**
+ * Which visualization family a saved config uses, so a widget card renders the
+ * matching body: donut/pie/percent → a total circle with a legend label
+ * (the "My Open Tickets by Priority" reference), bar/column/line/area → a
+ * horizontal bar chart (the "…by client" reference). Anything else → empty.
+ */
+const vizIsDonut = (c: IWidgetConfig) =>
+  c.basicViz === 'donut' || c.basicViz === 'pie' || c.advancedViz === 'percent';
+const vizIsBars = (c: IWidgetConfig) =>
+  c.basicViz === 'bar' || c.basicViz === 'column' || c.basicViz === 'line' || c.basicViz === 'area';
+
+// Stable demo datasets — a report backend will replace these with real
+// numbers, but until then each card shows distinct-but-constant values seeded
+// from its id so the layout is always populated and reproducible.
+const DEMO_TOTALS = [3, 24, 68, 12, 41];
+const DEMO_BAR_POOLS = [
+  ['Knauf Metal Produ...', 'Sydney Harbour Fe...', 'Occare', 'Housing Australia', 'Envest Pty Ltd', 'IsAlbi Pty Ltd'],
+  ['F&O – General', 'F&O – Urgent', 'IT Helpdesk', 'Cabling', 'Hardware', 'Software'],
+  ['On Hold', 'Scheduled', 'Waitin...', 'Develop...', 'Escalate', 'Waitin...'],
+];
+
+/** A total + bar rows + legend label derived deterministically from a widget. */
+const widgetDemo = (widget: IDashboardWidget) => {
+  let h = 0;
+  for (let i = 0; i < widget.id.length; i += 1) h = (h * 31 + widget.id.charCodeAt(i)) % 100000;
+  const total = DEMO_TOTALS[h % DEMO_TOTALS.length];
+  const pool = DEMO_BAR_POOLS[h % DEMO_BAR_POOLS.length];
+  const bars = pool.map((label, i) => ({
+    label,
+    value: Math.max(1, Math.round((total * (pool.length - i)) / pool.length)),
+  }));
+  return { total, bars, legendLabel: pool[0] };
+};
+
+/** The chart body of a saved widget card, chosen from its viz config. */
+const DynamicWidgetBody = ({ widget }: { widget: IDashboardWidget }) => {
+  const { config } = widget;
+  const { total, bars, legendLabel } = widgetDemo(widget);
+  if (vizIsDonut(config)) return <StatCircleWithLabel value={total} label={legendLabel} />;
+  if (vizIsBars(config)) return <HorizontalBarChart data={bars} />;
+  return <EmptyWidget />;
+};
 
 /** Strip the RichTextEditor's markdown-like markers for a plain display string. */
 const plainDescription = (value: string): string =>
@@ -739,6 +748,31 @@ const Dashboard = () => {
     { label: 'Waitin...', value: 4 },
   ];
 
+  // Config-driven cards for the saved widgets: each card's body is chosen from
+  // the widget's stored viz config (donut/pie → total circle + legend,
+  // bar/column/line/area → horizontal bars), its column width from the
+  // 1–4 "Size" preset, and a "Total:" line appears when the widget reports
+  // totals. Rendered after the demo rows on the home dashboard, and as the
+  // page's sole content on named pages.
+  const renderSavedWidgets = () =>
+    widgets.length === 0 ? null : (
+      <Grid className={classes.widgetGrid}>
+        <MUIGrid container spacing={3}>
+          {widgets.map((widget) => (
+            <GridItem key={widget.id} xs={12} md={widgetMdSize(widget.config.size)}>
+              <WidgetCard
+                title={widget.title}
+                total={widget.config.showTotals ? widgetDemo(widget).total : undefined}
+                onRemove={() => handleRemoveWidget(widget.id)}
+              >
+                <DynamicWidgetBody widget={widget} />
+              </WidgetCard>
+            </GridItem>
+          ))}
+        </MUIGrid>
+      </Grid>
+    );
+
   return (
     <Box className={classes.container}>
       {/* “+ New” + “Search…” strip, rendered above the page header */}
@@ -952,35 +986,14 @@ const Dashboard = () => {
             </MUIGrid>
           </Grid>
 
-          {/* Saved custom widgets (from the "+ Add Widget" dialog). The
-              width preset chosen in the dialog's Layout section maps onto
-              the md size of the dashboard grid. */}
-          {widgets.length > 0 && (
-            <Grid className={classes.widgetGrid}>
-              <MUIGrid container spacing={3}>
-                {widgets.map((widget) => (
-                  <GridItem
-                    key={widget.id}
-                    xs={12}
-                    md={widgetMdSize(widget.config.size)}
-                  >
-                    <WidgetCard
-                      title={widget.title}
-                      onRemove={() => handleRemoveWidget(widget.id)}
-                    >
-                      <EmptyWidget />
-                      <DSTypography
-                        text={widgetSummary(widget.config)}
-                        variant='caption'
-                        className={classes.emptyWidgetText}
-                      />
-                    </WidgetCard>
-                  </GridItem>
-                ))}
-              </MUIGrid>
-            </Grid>
-          )}
+          {/* Saved custom widgets (from the "+ Add Widget" dialog): each card
+              renders its stored viz config after the demo rows. */}
+          {renderSavedWidgets()}
         </>
+      ) : widgets.length > 0 ? (
+        // Named page with saved widgets: its own config-driven card grid
+        // (same renderer as home, scoped to this page's widgets).
+        renderSavedWidgets()
       ) : (
         <Box className={classes.newTabPage}>
           <EmptyWidget />
