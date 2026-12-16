@@ -436,7 +436,30 @@ model UserDashboard {
   app         String
   description String?
 
+  widgets DashboardWidget[]
+
   @@map("UserDashboard")
+}
+
+/* A single "+ Add Widget" configuration stored against a dashboard page (or the
+   home dashboard when pageId is null). The whole `config` object is kept as a
+   JSON string so new widget fields don't require schema changes. */
+model DashboardWidget {
+  id        String        @id @default(cuid())
+  /** Display name of the widget (the "Widget Name/Label" field). */
+  title     String
+  /** The full IWidgetConfig serialized to JSON (metrics, grouping, viz, filters…). */
+  config    String
+  /** Owning dashboard page (UserDashboard.id); null = the home/default dashboard. */
+  pageId    String?
+  order     Int           @default(0)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  page UserDashboard? @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId])
+  @@map("DashboardWidget")
 }
 
 model UserHeader {

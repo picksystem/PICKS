@@ -22,6 +22,9 @@ import {
   useCreateDashboardPageMutation,
   useUpdateDashboardPageMutation,
   useDeleteDashboardPageMutation,
+  useGetDashboardWidgetsQuery,
+  useCreateDashboardWidgetMutation,
+  useDeleteDashboardWidgetMutation,
 } from '@serviceops/services';
 import { IUserDashboard } from '@serviceops/interfaces';
 import { SearchField } from '../Configuration/shared/SearchField';
@@ -45,7 +48,7 @@ import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
 import {
   IDashboardWidget,
   IWidgetConfig,
-  DASHBOARD_WIDGETS_STORAGE_KEY,
+  DEFAULT_WIDGET_CONFIG,
   REPORT_ON_OPTIONS,
   GROUP_BY_OPTIONS,
 } from './widgetOptions';
@@ -541,48 +544,55 @@ const Dashboard = () => {
   // Seed from the restored open page so a refresh still has a manage target.
   const [manageTarget, setManageTarget] = React.useState<IUserDashboard | null>(() => activePage);
 
-  // "+ Add Widget": opens the Widget Settings dialog. Created widgets are
-  // persisted client-side in localStorage (no widget-config backend model
-  // exists yet — UserDashboardItem is just title/subtitle entries) and render
-  // in a "Custom Widgets" row at the bottom of the home dashboard.
+  // "+ Add Widget": opens the Widget Settings dialog. Widgets are persisted in
+  // the backend (the `DashboardWidget` table) scoped to the currently-open
+  // page — `activePage?.id`, or the home dashboard when `activePage` is null —
+  // and render in a "Custom Widgets" row at the bottom of the dashboard.
   const [widgetDialogOpen, setWidgetDialogOpen] = React.useState(false);
-  const [widgets, setWidgets] = React.useState<IDashboardWidget[]>(() => {
+  const [createWidget] = useCreateDashboardWidgetMutation();
+  const [removeWidget] = useDeleteDashboardWidgetMutation();
+
+  // The open page id drives the scoped widget list: a named page fetches its
+  // own widgets; the home dashboard (pageId null) fetches the home widgets.
+  const widgetPageId = activePage?.id ?? null;
+  // Re-query automatically when the open page changes (each page has its own
+  // widgets; the home dashboard fetches the pageId = null set).
+  const { data: widgetRows = [] } = useGetDashboardWidgetsQuery({ pageId: widgetPageId });
+
+  // API rows carry the config as a JSON string; normalize to the in-memory
+  // IDashboardWidget shape the dialog + summary helpers expect. Merge over the
+  // defaults so a config saved by an older version (missing newer fields) is
+  // always fully-shaped.
+  const widgets: IDashboardWidget[] = widgetRows.map((row) => {
+    let config: IWidgetConfig = { ...DEFAULT_WIDGET_CONFIG };
     try {
-      const raw = window.localStorage.getItem(DASHBOARD_WIDGETS_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as IDashboardWidget[]) : [];
+      config = { ...config, ...JSON.parse(row.config) };
     } catch {
-      return [];
+      // A corrupt JSON blob shouldn't blank the whole dashboard — fall back to
+      // the defaults and keep the saved title.
     }
+    return { id: row.id, title: row.title, config };
   });
 
-  React.useEffect(() => {
-    try {
-      if (widgets.length) {
-        window.localStorage.setItem(DASHBOARD_WIDGETS_STORAGE_KEY, JSON.stringify(widgets));
-      } else {
-        window.localStorage.removeItem(DASHBOARD_WIDGETS_STORAGE_KEY);
-      }
-    } catch {
-      // Same as the open-page persistence: a localStorage failure just means
-      // custom widgets won't survive a reload — not fatal.
-    }
-  }, [widgets]);
-
   const handleSaveWidget = (config: IWidgetConfig) => {
-    const widget: IDashboardWidget = {
-      id: `widget-${Date.now()}`,
-      title: config.name.trim(),
-      config,
-    };
-    setWidgets((prev) => [...prev, widget]);
+    const title = config.name.trim();
     setWidgetDialogOpen(false);
-    notify.success(`Widget “${widget.title}” added to the dashboard`);
+    notify.success(`Widget “${title}” added to the dashboard`);
+    // Fire-and-forget: the mutation's tag invalidation re-fetches the page's
+    // widgets, so the new card appears once the POST lands.
+    void createWidget({ title, config: config as unknown as Record<string, unknown>, pageId: widgetPageId }).catch(
+      () => notify.error('Could not save the widget — please try again'),
+    );
   };
 
   const handleRemoveWidget = (id: string) => {
     const removed = widgets.find((w) => w.id === id);
-    setWidgets((prev) => prev.filter((w) => w.id !== id));
     notify.success(`Widget “${removed?.title ?? ''}” removed`);
+    // Tag invalidation re-fetches the page's widgets, so the card disappears
+    // once the DELETE lands.
+    void removeWidget({ id }).catch(() => {
+      notify.error('Could not remove the widget — please try again');
+    });
   };
 
   React.useEffect(() => {

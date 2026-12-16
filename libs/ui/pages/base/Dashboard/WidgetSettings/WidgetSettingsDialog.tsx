@@ -907,7 +907,7 @@ export const WidgetSettingsDialog = ({
         <DSButton
           variant='contained'
           onClick={handleFinish}
-          label='Finish'
+          label='Submit'
           size='small'
         />
       </div>
