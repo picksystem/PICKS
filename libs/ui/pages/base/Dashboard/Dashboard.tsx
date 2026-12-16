@@ -5,7 +5,6 @@ import {
   Grid as MUIGrid,
   MenuItem,
   Menu,
-  Tooltip,
   ClickAwayListener,
 } from '@mui/material';
 import {
@@ -39,9 +38,10 @@ import {
   Chip as DSChip,
   Grid,
   GridItem,
-  Button as DSButton,
+  Button as DSButton,  
   TextField as DSTextField,
   Typography as DSTypography,
+  Tooltip
 } from '../../../components';
 import { useStyles } from './styles';
 import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
@@ -191,14 +191,66 @@ const widgetMdSize = (size: number): number => Math.min(12, Math.max(3, Math.rou
 
 /**
  * Which visualization family a saved config uses, so a widget card renders the
- * matching body: donut/pie/percent → a total circle with a legend label
- * (the "My Open Tickets by Priority" reference), bar/column/line/area → a
- * horizontal bar chart (the "…by client" reference). Anything else → empty.
+ * matching card body for *every* selectable visualization type: donut/pie/
+ * percent/gauge → a total circle with a legend label (the "My Open Tickets by
+ * Priority" reference), the bar-ish types → a horizontal bar chart (the
+ * "…by client" reference), line/area → a trend chart. A widget with no viz
+ * chosen at all keeps the "No data to display" empty state.
  */
-const vizIsDonut = (c: IWidgetConfig) =>
-  c.basicViz === 'donut' || c.basicViz === 'pie' || c.advancedViz === 'percent';
-const vizIsBars = (c: IWidgetConfig) =>
-  c.basicViz === 'bar' || c.basicViz === 'column' || c.basicViz === 'line' || c.basicViz === 'area';
+const CIRCLE_VIZ = ['pie', 'donut', 'percent', 'gauge'];
+const BARS_VIZ = ['bar', 'column', 'funnel', 'stackedBar', 'stackedColumn', 'candlestick', 'combo'];
+const TREND_VIZ = ['line', 'area'];
+
+/**
+ * The card body family a saved config's viz pick maps to. A Basic pick wins
+ * over an Advanced one (the dialog offers both); '' = not chosen.
+ */
+const vizFamily = (c: IWidgetConfig): 'circle' | 'bars' | 'trend' | null => {
+  for (const v of [c.basicViz, c.advancedViz]) {
+    if (!v) continue;
+    if (CIRCLE_VIZ.includes(v)) return 'circle';
+    if (BARS_VIZ.includes(v)) return 'bars';
+    if (TREND_VIZ.includes(v)) return 'trend';
+  }
+  return null;
+};
+
+/** SVG trend (line / area) body — the demo series comes from the same seeded
+ *  values the bar cards use, so a widget's charts agree across layouts. */
+const TrendChart = ({
+  values,
+  area = false,
+  color = '#2563eb',
+}: {
+  values: number[];
+  area?: boolean;
+  color?: string;
+}) => {
+  const w = 300;
+  const h = 160;
+  const pad = 12;
+  const max = Math.max(...values, 1);
+  const step = values.length > 1 ? (w - pad * 2) / (values.length - 1) : 0;
+  const pts = values.map((v, i) => `${pad + i * step},${h - pad - (v / max) * (h - pad * 2)}`).join(' ');
+  const baseY = h - pad;
+  return (
+    <Box sx={{ width: '100%' }}>
+      <svg viewBox={`0 0 ${w} ${h}`} width='100%' preserveAspectRatio='xMidYMid meet'>
+        {area && <polygon points={`${pad},${baseY} ${pts} ${w - pad},${baseY}`} fill={color} opacity={0.18} />}
+        <polyline points={pts} fill='none' stroke={color} strokeWidth={2} />
+        {values.map((v, i) => (
+          <circle
+            key={i}
+            cx={pad + i * step}
+            cy={h - pad - (v / max) * (h - pad * 2)}
+            r={2.5}
+            fill={color}
+          />
+        ))}
+      </svg>
+    </Box>
+  );
+};
 
 // Stable demo datasets — a report backend will replace these with real
 // numbers, but until then each card shows distinct-but-constant values seeded
@@ -210,7 +262,8 @@ const DEMO_BAR_POOLS = [
   ['On Hold', 'Scheduled', 'Waitin...', 'Develop...', 'Escalate', 'Waitin...'],
 ];
 
-/** A total + bar rows + legend label derived deterministically from a widget. */
+/** Total + bar rows + legend label + trend points, derived deterministically
+ *  from a widget's id (stable across reloads; distinct per card). */
 const widgetDemo = (widget: IDashboardWidget) => {
   let h = 0;
   for (let i = 0; i < widget.id.length; i += 1) h = (h * 31 + widget.id.charCodeAt(i)) % 100000;
@@ -220,16 +273,25 @@ const widgetDemo = (widget: IDashboardWidget) => {
     label,
     value: Math.max(1, Math.round((total * (pool.length - i)) / pool.length)),
   }));
-  return { total, bars, legendLabel: pool[0] };
+  // Trend series: the bar values reshaped into a 7-point wave, so a widget's
+  // line/area card agrees with its bar card.
+  let seed = h;
+  const trend = Array.from({ length: 7 }, (_, i) => {
+    seed = (seed * 48271 + i) % 2147483647;
+    return Math.max(1, Math.round((total * (0.5 + (seed % 70) / 100)) / 2));
+  });
+  return { total, bars, trend, legendLabel: pool[0] };
 };
 
 /** The chart body of a saved widget card, chosen from its viz config. */
 const DynamicWidgetBody = ({ widget }: { widget: IDashboardWidget }) => {
   const { config } = widget;
-  const { total, bars, legendLabel } = widgetDemo(widget);
-  if (vizIsDonut(config)) return <StatCircleWithLabel value={total} label={legendLabel} />;
-  if (vizIsBars(config)) return <HorizontalBarChart data={bars} />;
-  return <EmptyWidget />;
+  const family = vizFamily(config);
+  if (!family) return <EmptyWidget />;
+  const { total, bars, trend, legendLabel } = widgetDemo(widget);
+  if (family === 'circle') return <StatCircleWithLabel value={total} label={legendLabel} />;
+  if (family === 'bars') return <HorizontalBarChart data={bars} />;
+  return <TrendChart values={trend} area={config.basicViz === 'area'} />;
 };
 
 /** Strip the RichTextEditor's markdown-like markers for a plain display string. */
@@ -758,17 +820,23 @@ const Dashboard = () => {
     widgets.length === 0 ? null : (
       <Grid className={classes.widgetGrid}>
         <MUIGrid container spacing={3}>
-          {widgets.map((widget) => (
-            <GridItem key={widget.id} xs={12} md={widgetMdSize(widget.config.size)}>
-              <WidgetCard
-                title={widget.title}
-                total={widget.config.showTotals ? widgetDemo(widget).total : undefined}
-                onRemove={() => handleRemoveWidget(widget.id)}
-              >
-                <DynamicWidgetBody widget={widget} />
-              </WidgetCard>
-            </GridItem>
-          ))}
+          {widgets.map((widget) => {
+            // "Total:" only shows alongside a real chart body — a card that
+            // falls back to "No data to display" (no viz picked / empty
+            // config) has no total, matching the reference.
+            const family = vizFamily(widget.config);
+            return (
+              <GridItem key={widget.id} xs={12} md={widgetMdSize(widget.config.size)}>
+                <WidgetCard
+                  title={widget.title}
+                  total={family && widget.config.showTotals ? widgetDemo(widget).total : undefined}
+                  onRemove={() => handleRemoveWidget(widget.id)}
+                >
+                  <DynamicWidgetBody widget={widget} />
+                </WidgetCard>
+              </GridItem>
+            );
+          })}
         </MUIGrid>
       </Grid>
     );
