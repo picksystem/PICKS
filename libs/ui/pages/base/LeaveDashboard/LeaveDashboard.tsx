@@ -428,26 +428,6 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
       filterable: false,
       format: (_v, row) => <StatusPill status={(row as unknown as LeaveRow).status} />,
     },
-    {
-      id: 'action',
-      label: 'Action',
-      minWidth: 120,
-      sortable: false,
-      filterable: false,
-      format: (_v, row) => (
-        <Button
-          variant='text'
-          size='small'
-          startIcon={<CheckCircleOutlineIcon />}
-          label='Approve'
-          onClick={() =>
-            notify.info(
-              `Approval of "${(row as unknown as LeaveRow).leaveType}" is handled by a manager`,
-            )
-          }
-        />
-      ),
-    },
   ];
 
   const approvalColumns: Column<PanelRow>[] = [
@@ -677,6 +657,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
           enableEditButton={false}
           enableDeleteButton={false}
           enableSuccessMessage={false}
+          selectable
           toolbarExtra={
             <Stack direction='row' spacing={1}>
               <Button

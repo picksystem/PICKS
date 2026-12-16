@@ -2,7 +2,11 @@ import { Response, NextFunction } from 'express';
 import { ValidationError } from 'yup';
 import { AuthRequest, BadRequestException } from '@serviceops/middleware';
 import { DashboardPageService } from './DashboardPage.service';
-import { CreateDashboardPageSchema } from './DashboardPage.dto';
+import {
+  CreateDashboardPageSchema,
+  UpdateDashboardPageSchema,
+  UpdateDashboardPageInput,
+} from './DashboardPage.dto';
 
 /**
  * Controller for user dashboard-page endpoints.
@@ -52,6 +56,22 @@ export class DashboardPageController {
       });
       const result = await this.service.create(validated);
       res.status(201).json({ message: 'Dashboard page created successfully', data: result });
+    } catch (error) {
+      this.handle(error, next);
+    }
+  };
+
+  /** PUT /api/user/dashboard-pages/:id — update name / description */
+  update = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const validated = await UpdateDashboardPageSchema.validate(
+        req.body as UpdateDashboardPageInput,
+        {
+          stripUnknown: true,
+        },
+      );
+      const result = await this.service.update(String(req.params.id), validated);
+      res.json({ message: 'Dashboard page updated successfully', data: result });
     } catch (error) {
       this.handle(error, next);
     }

@@ -230,13 +230,24 @@ describe('DataTable Component', () => {
     expect(screen.getByText('Charlie Brown')).toBeInTheDocument();
   });
 
-  it('shows selected count when rows are selected', () => {
-    render(<DataTable columns={mockColumns} data={mockData} rowKey='id' selectable />);
+  it('shows selected count when rows are selected (with a bulk action)', () => {
+    const onDelete = jest.fn();
+    render(<DataTable columns={mockColumns} data={mockData} rowKey='id' selectable onDelete={onDelete} />);
 
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);
     fireEvent.click(checkboxes[2]);
 
     expect(screen.getByText('2 selected')).toBeInTheDocument();
+  });
+
+  it('does not show a selected-count band when selection has no bulk action', () => {
+    render(<DataTable columns={mockColumns} data={mockData} rowKey='id' selectable />);
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[1]);
+    fireEvent.click(checkboxes[2]);
+
+    expect(screen.queryByText('2 selected')).not.toBeInTheDocument();
   });
 });

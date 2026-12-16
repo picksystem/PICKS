@@ -21,9 +21,10 @@ export interface DSSearchFieldProps {
   /** sx forwarded to the outer Box wrapper */
   sx?: SxProps<Theme>;
   /**
-   * Rendered width of the input in pixels. Defaults to 160 (the shared
-   * default used by the Configuration panels) so callers that need a wider
-   * field — e.g. the timesheet calendar toolbar — can opt into one.
+   * Rendered width of the input in pixels, applied as an inline style.
+   * Omit it to let the field size itself via CSS (the shared 160px default,
+   * or a caller's own width class). Pass it when a caller needs an explicit
+   * per-instance width — e.g. the timesheet calendar toolbar passes 220.
    */
   width?: number;
 }

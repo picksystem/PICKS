@@ -83,7 +83,12 @@ export class DashboardPageRepository extends BaseRepository<
   ): Promise<DashboardPageResponseDto> {
     const row = await this.prisma.userDashboard.update({
       where: { id: String(id) },
-      data: data.name ? { name: data.name } : {},
+      data: {
+        ...(data.name ? { name: data.name } : {}),
+        ...(data.description !== undefined
+          ? { description: data.description?.trim() ? data.description : null }
+          : {}),
+      },
     });
     return this.toDto(row);
   }

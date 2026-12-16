@@ -19,6 +19,13 @@ export interface CreateDashboardPageDto {
   description?: string;
 }
 
+export interface UpdateDashboardPageDto {
+  /** Display name, e.g. "Billing Overview". */
+  name: string;
+  /** Optional rich-text description. */
+  description?: string;
+}
+
 /* ── Create payload ── */
 
 export const CreateDashboardPageSchema = yup.object({
@@ -32,3 +39,17 @@ export const CreateDashboardPageSchema = yup.object({
 });
 
 export type CreateDashboardPageInput = yup.InferType<typeof CreateDashboardPageSchema>;
+
+/* ── Update payload ── */
+
+export const UpdateDashboardPageSchema = yup.object({
+  name: yup
+    .string()
+    .trim()
+    .required('Page name is required')
+    .min(1, 'Page name is required')
+    .max(120, 'Page name must be 120 characters or less'),
+  description: yup.string().max(4000, 'Description must be 4000 characters or less').optional(),
+});
+
+export type UpdateDashboardPageInput = yup.InferType<typeof UpdateDashboardPageSchema>;

@@ -12,12 +12,16 @@ import {
   MoreVert,
   Add as AddIcon,
   Tab as TabIcon,
+  Edit as EditIcon,
+  Delete as DeleteIcon,
 } from '@mui/icons-material';
-import { ConfigFormDialog } from '@serviceops/configdialogs';
+import { ConfigFormDialog, ConfigDeleteDialog } from '@serviceops/configdialogs';
 import { useNotification, useDebounce, useFieldError } from '@serviceops/hooks';
 import {
   useSearchDashboardPagesQuery,
   useCreateDashboardPageMutation,
+  useUpdateDashboardPageMutation,
+  useDeleteDashboardPageMutation,
 } from '@serviceops/services';
 import { IUserDashboard } from '@serviceops/interfaces';
 import { SearchField } from '../Configuration/shared/SearchField';
@@ -224,20 +228,29 @@ const plainDescription = (value: string): string =>
     .replace(/[*_]/g, '')
     .trim();
 
-const NewPageDialog = ({
-  open,
-  onClose,
-  onCreate,
-}: {
+interface PageDialogProps {
   open: boolean;
   onClose: () => void;
+  /** When present the dialog edits this page; when absent it creates a new one. */
+  page?: IUserDashboard | null;
   onCreate: (name: string, description: string) => void;
-}) => {
+  onEdit: (id: string, name: string, description: string) => void;
+}
+
+const PageDialog = ({
+  open,
+  onClose,
+  page,
+  onCreate,
+  onEdit,
+}: PageDialogProps) => {
   const reqError = useFieldError();
-  const [form, setForm] = React.useState<{ name: string; description: string }>({
-    name: '',
-    description: '',
-  });
+  const [form, setForm] = React.useState<{ name: string; description: string }>(
+    () => ({
+      name: page?.name ?? '',
+      description: page?.description ?? '',
+    }),
+  );
   // Mirror of `form` that updates synchronously in the onChange handlers.
   // The RichTextEditor only fires onChange on blur, so by the time handleSubmit
   // runs the `form` state is still the previous render's value. Read this ref
@@ -279,15 +292,19 @@ const NewPageDialog = ({
   };
 
   // Reset the fields and the required-validation state each time the dialog
-  // opens so errors from a previous Add don't carry over.
+  // opens: empty for a new page, the page's own values when editing. Errors
+  // from a previous Add/Edit don't carry over.
   React.useEffect(() => {
     if (open) {
-      const initial = { name: '', description: '' };
+      const initial = { name: page?.name ?? '', description: page?.description ?? '' };
       formRef.current = initial;
       setForm(initial);
       setTouched({});
       setRequiredErrors({});
     }
+    // `page` is stable for the lifetime of a single open (the dialog is
+    // closed/re-opened between different pages), so `open` is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const handleSubmit = () => {
@@ -301,23 +318,35 @@ const NewPageDialog = ({
     setTouched({ name: true, description: true });
     if (Object.keys(reqErrs).length > 0) return;
 
-    onCreate(formRef.current.name.trim(), formRef.current.description);
+    if (page) {
+      // Pass `?? ''` so "clear the description" arrives as an empty string —
+      // the backend only overwrites description when a value is present, so a
+      // literal `undefined` would silently keep the old one.
+      onEdit(page.id, formRef.current.name.trim(), formRef.current.description ?? '');
+    } else {
+      onCreate(formRef.current.name.trim(), formRef.current.description ?? '');
+    }
   };
 
   // Built on the shared Configuration ConfigFormDialog shell (gradient banner
   // header, rounded paper, Cancel/Add actions) — same as the Configuration
   // New/Edit dialogs. Accent matches the dashboard blue used throughout.
+  const isEdit = Boolean(page);
   return (
     <ConfigFormDialog
       open={open}
       onClose={onClose}
       onSubmit={handleSubmit}
-      isEdit={false}
-      icon={<TabIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      isEdit={isEdit}
+      icon={
+        isEdit
+          ? <EditIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+          : <TabIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+      }
       accent='#2563eb'
-      title='New Page'
-      subtitle='Name a new dashboard page to open'
-      submitLabel='Add'
+      title='Page'
+      subtitle={isEdit ? `Update “${page!.name}”` : 'Name a new dashboard page to open'}
+      submitLabel={isEdit ? 'Save' : 'Add'}
       maxWidth='md'
     >
       <DSTextField
@@ -500,6 +529,17 @@ const Dashboard = () => {
     },
   );
   const [newPageOpen, setNewPageOpen] = React.useState(false);
+  // The 3-dot menu next to "+ Add Widget" (home dashboard only) edits or
+  // deletes the currently-open named page (`activePage`).
+  const [menuAnchorEl, setMenuAnchorEl] = React.useState<null | HTMLElement>(null);
+  const [editDialogOpen, setEditDialogOpen] = React.useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  // The 3-dot menu on the home dashboard manages a named page even though
+  // `activePage` is null there (home = no page open). We track the most
+  // recently opened named page so Edit/Delete have a real target after the
+  // user returns to home.
+  // Seed from the restored open page so a refresh still has a manage target.
+  const [manageTarget, setManageTarget] = React.useState<IUserDashboard | null>(() => activePage);
 
   // "+ Add Widget": opens the Widget Settings dialog. Created widgets are
   // persisted client-side in localStorage (no widget-config backend model
@@ -576,6 +616,8 @@ const Dashboard = () => {
   const isSearchLoading = search.length > 0 && search !== debouncedSearch;
 
   const [createPage] = useCreateDashboardPageMutation();
+  const [updatePage] = useUpdateDashboardPageMutation();
+  const [deletePage] = useDeleteDashboardPageMutation();
 
   // "+ New": create the page on the backend, then open it. The created page's
   // name is echoed into the search field (not cleared) so the field shows the
@@ -585,6 +627,7 @@ const Dashboard = () => {
     try {
       const created = await createPage({ name, description }).unwrap();
       setActivePage(created);
+      setManageTarget(created);
       setNewPageOpen(false);
       setSearch(created.name);
       notify.success(`Page “${created.name}” created`);
@@ -593,11 +636,56 @@ const Dashboard = () => {
     }
   };
 
+  // 3-dot menu → "Edit page": persist name/description of the managed page
+  // (the one the 3-dot menu targets), then keep local state in sync: refresh
+  // the open-page view + search echo if that page is currently open, and point
+  // the 3-dot menu at the updated record.
+  const handleEditPage = async (id: string, name: string, description?: string) => {
+    try {
+      const updated = await updatePage({ id, name, description }).unwrap();
+      setManageTarget(updated);
+      if (activePage?.id === updated.id) {
+        setActivePage(updated);
+        setSearch(updated.name);
+      }
+      setEditDialogOpen(false);
+      notify.success(`Page “${updated.name}” updated`);
+    } catch {
+      notify.error('Could not update the page. Please try again.');
+    }
+  };
+
+  // 3-dot menu → "Delete page": remove it from the backend, clear it from the
+  // open-page state (fall back to the home dashboard) and the search echo,
+  // and drop the persisted copy so a refresh can't resurrect the deleted page.
+  const handleDeletePage = async () => {
+    if (!manageTarget) return;
+    const target = manageTarget;
+    try {
+      await deletePage({ id: target.id }).unwrap();
+      // If the deleted page is the one currently open, fall back to home and
+      // clear the search echo; then clear the manage target so the 3-dot menu
+      // has nothing to act on anymore.
+      if (activePage?.id === target.id) {
+        setActivePage(null);
+        setSearch('');
+      }
+      setManageTarget(null);
+      setDeleteDialogOpen(false);
+      notify.success(`Page “${target.name}” deleted`);
+    } catch {
+      notify.error('Could not delete the page. Please try again.');
+    }
+  };
+
+  const closeMenu = () => setMenuAnchorEl(null);
+
   // Search match picked → open that page AND echo its name into the field so
   // the selection is visible (and the X-cancel icon shows). The dropdown
   // closes (handled in the toolbar); typing/X-clear just re-filters.
   const handleSelectPage = (page: IUserDashboard) => {
     setActivePage(page);
+    setManageTarget(page);
     setSearch(page.name);
   };
 
@@ -663,10 +751,27 @@ const Dashboard = () => {
         className={classes.pageHeader}
       />
 
-      <NewPageDialog
+      <PageDialog
         open={newPageOpen}
         onClose={() => setNewPageOpen(false)}
         onCreate={handleCreatePage}
+        onEdit={handleEditPage}
+      />
+
+      <PageDialog
+        open={editDialogOpen}
+        onClose={() => setEditDialogOpen(false)}
+        page={manageTarget}
+        onCreate={handleCreatePage}
+        onEdit={handleEditPage}
+      />
+
+      <ConfigDeleteDialog
+        open={deleteDialogOpen}
+        onClose={() => setDeleteDialogOpen(false)}
+        onConfirm={handleDeletePage}
+        entityName='page'
+        itemName={manageTarget?.name}
       />
 
       <WidgetSettingsDialog
@@ -675,26 +780,104 @@ const Dashboard = () => {
         onSave={handleSaveWidget}
       />
 
+      {/* “+ Add Widget” + 3-dot page-actions strip, rendered directly below
+          the page header on every dashboard view (home and named pages). */}
+      <Box className={classes.dashboardHeader}>
+        <Box />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          <DSButton
+            size='small'
+            variant='contained'
+            startIcon={<AddIcon />}
+            sx={{
+              textTransform: 'none',
+              bgcolor: '#2563eb',
+              '&:hover': { bgcolor: '#2563eb' },
+              borderRadius: '6px',
+            }}
+            onClick={() => setWidgetDialogOpen(true)}
+          >
+            Add Widget
+          </DSButton>
+
+          {/* 3-dot vertical menu: Edit / Delete the most recently opened
+              named page (`manageTarget`). The button is always visible; its
+              items are a disabled hint until a page has been opened. */}
+          <Tooltip
+            title={manageTarget ? 'Page actions' : 'Open a named page to manage it'}
+            placement='top'
+          >
+            <span>
+              <IconButton
+                size='small'
+                aria-label='Page actions'
+                onClick={(e) => setMenuAnchorEl(e.currentTarget)}
+                sx={{
+                  color: manageTarget ? '#64748b' : '#94a3b8',
+                  '&:hover': { backgroundColor: '#f1f5f9' },
+                  borderRadius: 1,
+                }}
+              >
+                <MoreVert fontSize='small' />
+              </IconButton>
+            </span>
+          </Tooltip>
+          <Menu
+            anchorEl={menuAnchorEl}
+            open={Boolean(menuAnchorEl)}
+            onClose={closeMenu}
+            anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+            transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          >
+            {manageTarget ? (
+              <>
+                <MenuItem
+                  onClick={() => {
+                    closeMenu();
+                    setEditDialogOpen(true);
+                  }}
+                  sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}
+                >
+                  <EditIcon sx={{ fontSize: '1.05rem', color: '#64748b' }} />
+                  <DSTypography
+                    text={`Edit “${manageTarget.name}”`}
+                    variant='body2'
+                  />
+                </MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    closeMenu();
+                    setDeleteDialogOpen(true);
+                  }}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 1.25,
+                    color: '#dc2626',
+                  }}
+                >
+                  <DeleteIcon sx={{ fontSize: '1.05rem', color: '#dc2626' }} />
+                  <DSTypography
+                    text={`Delete “${manageTarget.name}”`}
+                    variant='body2'
+                    sx={{ color: '#dc2626' }}
+                  />
+                </MenuItem>
+              </>
+            ) : (
+              <MenuItem
+                disabled
+                sx={{ fontSize: '0.8rem', color: 'text.secondary' }}
+              >
+                Open a named page to manage it
+              </MenuItem>
+            )}
+          </Menu>
+        </Box>
+      </Box>
+
       {isHome ? (
         <>
-          <Box className={classes.dashboardHeader}>
-            <Box />
-            <DSButton
-              size='small'
-              variant='contained'
-              startIcon={<AddIcon />}
-              sx={{
-                textTransform: 'none',
-                bgcolor: '#2563eb',
-                '&:hover': { bgcolor: '#2563eb' },
-                borderRadius: '6px',
-              }}
-              onClick={() => setWidgetDialogOpen(true)}
-            >
-              Add Widget
-            </DSButton>
-          </Box>
-
           {/* Row 1: 4 stat/empty widgets */}
           <Grid className={classes.widgetGrid}>
             <MUIGrid container spacing={3}>

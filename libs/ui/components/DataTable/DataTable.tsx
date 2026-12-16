@@ -17,11 +17,7 @@ import {
   TextField,
   InputAdornment,
 } from '@mui/material';
-import {
-  Delete as DeleteIcon,
-  FilterList as FilterListIcon,
-  Search as SearchIcon,
-} from '@mui/icons-material';
+import { Delete as DeleteIcon, Search as SearchIcon } from '@mui/icons-material';
 import { useStyles } from './styles';
 import { DataTableProps, Order } from './DataTable.types';
 
@@ -136,7 +132,12 @@ export function DataTable<T extends object>({
 
   return (
     <Paper elevation={elevation}>
-      {(title || selectable || searchable) && (
+      {/* Toolbar renders only when it has something to show: a title, a
+         search field, or a selection WITH an action (the "N selected" +
+         Delete state). A plain checkbox table (selectable, no title/search/
+         onDelete) shows no band at all — selecting rows just toggles the
+         checkboxes, no "N selected" count. */}
+      {(title || searchable || (selected.size > 0 && onDelete)) && (
         <Toolbar className={cx(selected.size > 0 ? classes.toolbarSelected : classes.toolbar)}>
           {selected.size > 0 ? (
             <Typography
@@ -170,20 +171,10 @@ export function DataTable<T extends object>({
             />
           )}
 
-          {selected.size > 0 ? (
-            <>
-              {onDelete && (
-                <Tooltip title='Delete'>
-                  <IconButton onClick={handleDelete}>
-                    <DeleteIcon />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </>
-          ) : (
-            <Tooltip title='Filter list'>
-              <IconButton>
-                <FilterListIcon />
+          {selected.size > 0 && onDelete && (
+            <Tooltip title='Delete'>
+              <IconButton onClick={handleDelete}>
+                <DeleteIcon />
               </IconButton>
             </Tooltip>
           )}
@@ -206,7 +197,12 @@ export function DataTable<T extends object>({
           <TableHead>
             <TableRow>
               {selectable && (
-                <TableCell padding='checkbox'>
+                /* The checkbox column's header cell takes the same navy
+                   `tableCell` class as the other header cells so it blends
+                   into the header band instead of showing as a white box.
+                   (The body checkbox cells stay on the default row
+                   background, matching the other body cells.) */
+                <TableCell padding='checkbox' className={classes.tableCell}>
                   <Checkbox
                     indeterminate={selected.size > 0 && selected.size < data.length}
                     checked={data.length > 0 && selected.size === data.length}
@@ -265,7 +261,6 @@ export function DataTable<T extends object>({
                   aria-checked={isItemSelected}
                   tabIndex={-1}
                   key={String(row[rowKey])}
-                  selected={isItemSelected}
                   className={
                     isActive
                       ? classes.highlightedRow

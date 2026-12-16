@@ -127,7 +127,8 @@ export interface ConfigDeleteDialogProps {
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
-  entityName: string;
+  /** Reserved for the confirm label; the message is built from `itemName`. */
+  entityName?: string;
   itemName?: string;
   message?: React.ReactNode;
   confirmLabel?: string;

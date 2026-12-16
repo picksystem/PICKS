@@ -24,6 +24,12 @@ export interface ICreateDashboardPageInput {
   description?: string;
 }
 
+export interface IUpdateDashboardPageInput {
+  name: string;
+  /** Optional rich-text (markdown-like) description. */
+  description?: string;
+}
+
 export const userDashboardApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     /** GET /api/user/dashboard-pages — all named pages */
@@ -58,6 +64,17 @@ export const userDashboardApi = baseApi.injectEndpoints({
       invalidatesTags: ['DashboardPage'],
     }),
 
+    /** PUT /api/user/dashboard-pages/:id — update name / description */
+    updateDashboardPage: builder.mutation<IUserDashboard, IUpdateDashboardPageInput & { id: string }>({
+      query: ({ id, ...body }) => ({
+        url: `/api/user/dashboard-pages/${id}`,
+        method: 'PUT',
+        body,
+      }),
+      transformResponse: (response: IUserDashboardResponse) => response.data,
+      invalidatesTags: ['DashboardPage'],
+    }),
+
     /** DELETE /api/user/dashboard-pages/:id */
     deleteDashboardPage: builder.mutation<void, { id: string }>({
       query: ({ id }) => ({
@@ -74,5 +91,6 @@ export const {
   useGetDashboardPagesQuery,
   useSearchDashboardPagesQuery,
   useCreateDashboardPageMutation,
+  useUpdateDashboardPageMutation,
   useDeleteDashboardPageMutation,
 } = userDashboardApi;

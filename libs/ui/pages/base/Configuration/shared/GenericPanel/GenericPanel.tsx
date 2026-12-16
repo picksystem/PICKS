@@ -469,6 +469,12 @@ interface GenericPanelProps {
    */
   selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
   /**
+   * Render a leading checkbox column in the table (a select-all header + one
+   * checkbox per row, driven by the table's own internal selection state).
+   * Opt-in; off by default so existing panels are unaffected.
+   */
+  selectable?: boolean;
+  /**
    * Optional cross-field validator. When provided, the returned message is
    * rendered as an inline error at the bottom of the form and blocks submit
    * (greys the Submit button). Re-evaluates on every form change.
@@ -839,6 +845,7 @@ const StandardPanel = memo(
     hideToolbar = false,
     toolbarExtra,
     selectedToolbarExtra,
+    selectable = false,
     fitContent = false,
     fixedLayout = false,
   }: {
@@ -861,6 +868,8 @@ const StandardPanel = memo(
     hideToolbar?: boolean;
     toolbarExtra?: React.ReactNode;
     selectedToolbarExtra?: (row: GenericData | null) => React.ReactNode;
+    /** Render a leading checkbox column in the table (see `GenericPanelProps.selectable`). */
+    selectable?: boolean;
     fitContent?: boolean;
     fixedLayout?: boolean;
   }) => {
@@ -909,6 +918,7 @@ const StandardPanel = memo(
             initialRowsPerPage={10}
             activeRowKey={selectedId ?? undefined}
             onRowClick={onRowClick}
+            selectable={selectable}
             fitContent={fitContent}
             fixedLayout={fixedLayout}
           />
@@ -942,6 +952,7 @@ const PlainPanel = memo(
     hideToolbar = false,
     toolbarExtra,
     selectedToolbarExtra,
+    selectable = false,
     plainAsSection = false,
     fitContent = false,
     fixedLayout = false,
@@ -969,6 +980,8 @@ const PlainPanel = memo(
      * table) with NO accordion wrapper — for dashboards that want the
      * panel look without the collapsible chevron. */
     plainAsSection?: boolean;
+    /** Render a leading checkbox column in the table (see `GenericPanelProps.selectable`). */
+    selectable?: boolean;
     /** Size the table to its content instead of stretching to the panel
      *  width (see `GenericPanelProps.fitContent`). */
     fitContent?: boolean;
@@ -1021,6 +1034,7 @@ const PlainPanel = memo(
               initialRowsPerPage={10}
               activeRowKey={selectedId ?? undefined}
               onRowClick={onRowClick}
+              selectable={selectable}
               fitContent={fitContent}
               fixedLayout={fixedLayout}
             />
@@ -1079,6 +1093,7 @@ const PlainPanel = memo(
               initialRowsPerPage={10}
               activeRowKey={selectedId ?? undefined}
               onRowClick={onRowClick}
+              selectable={selectable}
               fitContent={fitContent}
               fixedLayout={fixedLayout}
             />
@@ -1122,6 +1137,7 @@ export const GenericPanel = forwardRef<GenericPanelHandle, GenericPanelProps>(
       fixedLayout = false,
       toolbarExtra,
       selectedToolbarExtra,
+      selectable = false,
       disableRowSelection = false,
       validate,
       validateFields,
@@ -1537,6 +1553,7 @@ export const GenericPanel = forwardRef<GenericPanelHandle, GenericPanelProps>(
         fixedLayout,
         toolbarExtra,
         selectedToolbarExtra,
+        selectable,
       }),
       [
         config,
@@ -1560,6 +1577,7 @@ export const GenericPanel = forwardRef<GenericPanelHandle, GenericPanelProps>(
         plainAsSection,
         fitContent,
         fixedLayout,
+        selectable,
       ],
     );
 
