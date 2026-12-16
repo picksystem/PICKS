@@ -402,63 +402,158 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     borderRadius: 2,
   },
 
-  /* ── Month view: one full-width month with tracked times under each day.
-     No border of its own — the shared card shell around it carries the
-     frame, so the navy header row just sits as a flat band in the card's
-     padding, flush above the day grid ── */
-  monthWideWeekdayRow: {
-    display: 'grid' as const,
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
-    backgroundColor: NAVY,
+  /* ── Dashboard-style month grid ("dg" = dashboard grid) — the month and
+     year views render the calendar exactly the way the timesheet dashboard
+     card does: a navy header band (7 day columns + the narrow right-side
+     marker strip), week rows of 7 day cells, and each row's edit / add
+     marks pinned to the far-right strip. Mirrors
+     TimesheetDashboard.styles.shared.ts so the two surfaces match. ── */
+  dgMonthBlock: {
+    marginBottom: theme.spacing(2.5),
+    '&:last-child': { marginBottom: 0 },
   },
 
-  monthWideWeekday: {
-    color: '#fff',
-    fontSize: '0.78rem',
-    fontWeight: 700,
+  /* the month name above each block in the year view */
+  dgMonthTitle: {
     textAlign: 'center' as const,
-    padding: theme.spacing(0.75),
+    fontWeight: 700,
+    fontSize: '0.95rem',
+    color: '#1e293b',
+    marginBottom: theme.spacing(1),
   },
 
-  monthWideCell: {
-    borderRight: '1px solid #f1f5f9',
+  /* Header row: the 7 day columns + the narrow right-side marker strip
+     (the navy band extends to the card edge, as in the reference). */
+  dgGridRow: {
+    display: 'grid' as const,
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
+  },
+
+  dgWeekdayCell: {
+    backgroundColor: NAVY,
+    color: '#fff',
+    fontWeight: 700,
+    fontSize: '0.85rem',
+    textAlign: 'center' as const,
+    padding: theme.spacing(1),
+  },
+
+  /* the header's empty 8th column — the marker strip has no label */
+  dgWeekMarkSpacer: {
+    backgroundColor: NAVY,
+    borderLeft: '1px solid rgba(255, 255, 255, 0.12)',
+  },
+
+  /* One calendar week: the 7 day cells + the 34px marker strip. */
+  dgWeek: {
+    display: 'grid' as const,
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
     borderBottom: '1px solid #f1f5f9',
-    padding: theme.spacing(0.75, 1),
-    minHeight: 54,
-    flex: '1 1 0',
-    minWidth: 0,
+    '&:last-child': { borderBottom: 'none' },
+  },
+
+  /* the far-right marker strip: edit + add marks per week row. */
+  dgWeekMarks: {
+    borderLeft: '1px solid #f1f5f9',
     display: 'flex' as const,
     flexDirection: 'column' as const,
-    gap: 3,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: '4px',
+    background: '#fff',
+    minHeight: 68,
+  },
+
+  /* individual week action mark: a small bordered icon chip */
+  dgWeekMark: {
+    width: 24,
+    height: 24,
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    border: '1px solid #cbd5e1',
+    borderRadius: 4,
+    backgroundColor: '#fff',
+    boxSizing: 'border-box' as const,
     cursor: 'pointer' as const,
+    transition: 'border-color 120ms ease, background-color 120ms ease',
+    '&:hover': { borderColor: '#93c5fd', backgroundColor: '#f1f5f9' },
+  },
+
+  /* weeks before the system start date keep the marks but read as disabled */
+  dgWeekMarksFaded: {
+    opacity: 0.35,
+    cursor: 'default',
+  },
+
+  dgDayCell: {
+    borderRight: '1px solid #f1f5f9',
+    minHeight: 68,
+    padding: theme.spacing(0.5, 0.75),
+    background: '#fff',
+    display: 'flex',
+    flexDirection: 'column',
     transition: 'background-color 120ms ease, opacity 120ms ease',
-    /* right border removed on every 7th cell (Saturday) — inside the row */
     '&:nth-child(7n)': { borderRight: 'none' },
-    /* the last week has no bottom border — the container's does */
-    '&:nth-last-child(-n+7)': { borderBottom: 'none' },
     '&:hover': { backgroundColor: 'rgba(37,99,235,0.04)' },
   },
 
-  monthWideCellPad: {
-    cursor: 'default' as const,
-    '&:hover': { backgroundColor: 'transparent' },
-  },
-
-  monthWideDayNumber: {
-    fontSize: '0.85rem',
-    fontWeight: 700,
+  dgDayNumber: {
+    fontSize: '0.9rem',
+    fontWeight: 600,
     color: '#1e293b',
   },
 
-  monthWideDayNumberToday: {
-    backgroundColor: '#e2e8f0',
-    color: '#1e293b',
+  dgDayNumberOutside: {
+    color: '#cbd5e1',
+  },
+
+  dgDayNumberToday: {
+    color: NAVY,
     fontWeight: 800,
-    borderRadius: 3,
   },
 
-  monthWideTime: {
-    fontSize: '0.62rem',
+  dgDayTimes: {
+    display: 'flex' as const,
+    flexDirection: 'column' as const,
+    gap: 2,
+    marginTop: theme.spacing(0.5),
+  },
+
+  dgDayTime: {
+    fontSize: '0.65rem',
     color: '#475569',
+  },
+
+  /* 2px grey line under today's cell in the grid */
+  dgTodayMarker: {
+    height: 2,
+    backgroundColor: TODAY_GRAY,
+    borderRadius: 1,
+    marginTop: 'auto',
+  },
+
+  /* ── Legend (same rows as the dashboard card, centered under the grid) ── */
+  dgLegend: {
+    display: 'flex' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'center' as const,
+    gap: theme.spacing(2),
+    marginTop: theme.spacing(1.5),
+  },
+
+  dgLegendItem: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing(0.75),
+    fontSize: '0.8rem',
+    color: '#475569',
+  },
+
+  dgLegendLine: {
+    width: 18,
+    height: 4,
+    borderRadius: 2,
+    display: 'inline-block' as const,
   },
 });

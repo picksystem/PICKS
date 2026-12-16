@@ -319,6 +319,7 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   legend: {
     display: 'flex' as const,
     flexWrap: 'wrap' as const,
+    justifyContent: 'center' as const,
     gap: theme.spacing(2),
     marginTop: theme.spacing(1.5),
   },

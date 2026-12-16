@@ -1,7 +1,10 @@
 import { DayStatus, TimesheetDay, CalendarDetailViewMode } from '../types/timesheetCalendar.types';
 /* Tracked times come from the dashboard's single source of truth so the
    page and the card never disagree about what a status means. */
-import { timesFor } from '../../TimesheetDashboard/data/timesheetDashboard.data';
+import {
+  timesFor,
+  buildMonthDays,
+} from '../../TimesheetDashboard/data/timesheetDashboard.data';
 
 /**
  * The Calendar Details page shows a whole year as twelve month blocks laid
@@ -140,18 +143,36 @@ export const buildCalendarYear = (
 ): CalendarMonth[] =>
   Array.from({ length: 12 }, (_, m) => buildCalendarMonth(year, m, statusByMonth));
 
-/** A single, wider month block: the same day grid as a year-view card, but
- * sized to fill the month view and with the tracked time under each day. */
-export const buildCalendarWideMonth = (
+/* ── Dashboard-identical month grid ─────────────────────────────────────
+   The month and year views render the calendar the same way the
+   timesheet dashboard card does, so they build their days with the
+   dashboard's own `buildMonthDays` (leading/trailing out-of-month days
+   included, as the reference shows 28-29-30 before the 1st). */
+export type CalendarMonthDay = TimesheetDay & { times: string[] };
+
+/** All the days a month grid shows — in-month plus surrounding months'
+ * spillover, with each day's tracked times attached. */
+export const buildCalendarMonthDays = (
   year: number,
   monthIndex: number,
   statusByMonth: Record<string, Record<number, DayStatus>>,
-): CalendarMonth => {
-  const block = buildCalendarMonth(year, monthIndex, statusByMonth);
-  block.cells = block.cells.map((cell) =>
-    cell ? { ...cell, times: timesFor(cell.status) } : cell,
-  );
-  return block;
+): CalendarMonthDay[] =>
+  buildMonthDays(year, monthIndex, statusByMonth).map((d) => ({
+    ...d,
+    times: timesFor(d.status),
+  }));
+
+/** Split the flat day grid into week rows (Sat → Fri), one per calendar
+ * row, so each row can carry its own edit/add marker strip. */
+export const buildCalendarMonthWeeks = (
+  year: number,
+  monthIndex: number,
+  statusByMonth: Record<string, Record<number, DayStatus>>,
+): CalendarMonthDay[][] => {
+  const days = buildCalendarMonthDays(year, monthIndex, statusByMonth);
+  const weeks: CalendarMonthDay[][] = [];
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+  return weeks;
 };
 
 /** Seven days (Saturday-first, Sat → Fri) around `day`, spanning months
@@ -197,11 +218,6 @@ export const CALENDAR_VIEW_OPTIONS: { value: CalendarDetailViewMode; label: stri
 export const daySearchText = (d: TimesheetDay): string =>
   `${String(d.day).padStart(2, '0')} ${MONTH_NAMES[d.monthIndex]} ${d.year}`;
 
-/** Days in a month block that match the (case-insensitive) query. Empty
- * query matches everything. */
-export const filterMonthCells = (month: CalendarMonth, query: string): number[] =>
-  month.cells.filter((c) => c && matchesSearch(c, query)).map((c) => c!.day);
-
 /** Does a day match the query? The query is split on whitespace; every word
  * must hit some facet of the day (day number, month name, status label or
  * the full "20 October 2026" form). Empty query matches everything. */
@@ -222,16 +238,17 @@ export const matchesSearch = (d: TimesheetDay, query: string): boolean => {
   return q.split(/\s+/).every((word) => facets.some((f) => f.includes(word)));
 };
 
-/** Legend rows. Line swatches mark the timesheet colours; square swatches
- * mark the full-day tints. Rejected is deliberately absent — it renders
+/** Legend rows — one per status. The dashboard legend draws every row with
+ * a thin line swatch (even the full-day tints), so this list carries no
+ * shape of its own. Rejected is deliberately absent — it renders
  * colourless, so a legend swatch would be a lie. */
-export const CALENDAR_LEGEND: { label: string; status: DayStatus; shape: 'line' | 'square' }[] = [
-  { label: 'Draft', status: 'draft', shape: 'line' },
-  { label: 'Pending for Approval', status: 'pending', shape: 'line' },
-  { label: 'Approved', status: 'approved', shape: 'line' },
-  { label: 'Missed Entry', status: 'missed', shape: 'line' },
-  { label: 'PTO', status: 'pto', shape: 'square' },
-  { label: 'Public Holiday', status: 'holiday', shape: 'square' },
+export const CALENDAR_LEGEND: { label: string; status: DayStatus }[] = [
+  { label: 'Draft', status: 'draft' },
+  { label: 'Pending for Approval', status: 'pending' },
+  { label: 'Approved', status: 'approved' },
+  { label: 'Missed Entry', status: 'missed' },
+  { label: 'PTO', status: 'pto' },
+  { label: 'Public Holiday', status: 'holiday' },
 ];
 
 /** KPI strip ordering — the five statuses the calendar actually counts
