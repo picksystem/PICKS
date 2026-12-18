@@ -1,11 +1,11 @@
 import { Theme } from '@mui/material/styles';
-import { createAppStyles } from '@serviceops/theme';
+import { CSSObject } from 'tss-react';
 
-export const getBaseStyles = (theme: Theme) => ({
+export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   container: {
     padding: theme.spacing(2),
     minHeight: 400,
-  } as Record<string, unknown>,
+  },
 });
 
 export default getBaseStyles;

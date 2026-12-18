@@ -104,7 +104,7 @@ export const NAV_ITEMS = [
   },
 ];
 
-export const VISIBLE_NAV_ITEMS = NAV_ITEMS.filter((item) => !item.hidden);
+export const VISIBLE_NAV_ITEMS = NAV_ITEMS;
 
 // ── Desktop inner nav list ─────────────────────────────────────────────────────
 const DesktopNavList = ({
