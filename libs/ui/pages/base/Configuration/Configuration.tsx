@@ -16,6 +16,7 @@ import FileCopyIcon from '@mui/icons-material/FileCopy';
 import CommentIcon from '@mui/icons-material/Comment';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import AssessmentIcon from '@mui/icons-material/Assessment';
 import { useCollapse, useDevice } from '@serviceops/hooks';
 import { getAccordionDescriptorsForPath, TAB_TARGETS } from './config/accordionDescriptors';
 
@@ -31,78 +32,75 @@ const UserConfig = lazy(() => import('./sections/UserConfig/UserConfig'));
 const Templates = lazy(() => import('./sections/Templates/Templates'));
 const ReasonCodes = lazy(() => import('./sections/ReasonCodes/ReasonCodes'));
 const Calendars = lazy(() => import('./sections/Calendars/Calendars'));
+const Timesheets = lazy(() => import('./sections/Timesheets'));
+const Reports = lazy(() => import('./sections/Reports'));
 const Expenses = lazy(() => import('./sections/Expenses/Expenses'));
 const SLAs = lazy(() => import('./sections/SLAs'));
-const Timesheets = lazy(() => import('./sections/Timesheets'));
 
 const BASE = '/app/admin/configuration';
 const INNER_NAV_WIDTH = 240;
 const colorAccent = '#2563eb';
 
 export const NAV_ITEMS = [
-  { label: 'Admin Controls', path: `${BASE}/general`, Icon: SettingsIcon, accent: colorAccent },
+  { label: 'Admin Controls', path: BASE + '/general', Icon: SettingsIcon, accent: colorAccent },
   {
     label: 'Ticket Types',
-    path: `${BASE}/ticket-types`,
+    path: BASE + '/ticket-types',
     Icon: ConfirmationNumberIcon,
     accent: colorAccent,
   },
-  { label: 'Priorities', path: `${BASE}/priorities`, Icon: PriorityHighIcon, accent: colorAccent },
+  { label: 'Priorities', path: BASE + '/priorities', Icon: PriorityHighIcon, accent: colorAccent },
   {
     label: 'Statuses',
-    path: `${BASE}/statuses`,
+    path: BASE + '/statuses',
     Icon: RadioButtonCheckedIcon,
     accent: colorAccent,
   },
-  { label: 'SLAs', path: `${BASE}/slas`, Icon: TimerIcon, accent: colorAccent },
+  { label: 'SLAs', path: BASE + '/slas', Icon: TimerIcon, accent: colorAccent },
   {
     label: 'Categorization',
-    path: `${BASE}/categorization`,
+    path: BASE + '/categorization',
     Icon: AccountTreeIcon,
     accent: colorAccent,
   },
   {
     label: 'Consultant Profiles',
-    path: `${BASE}/consultant-profiles`,
+    path: BASE + '/consultant-profiles',
     Icon: BusinessCenterIcon,
     accent: colorAccent,
-    hidden: true,
   },
   {
     label: 'Approvals',
-    path: `${BASE}/approvals`,
+    path: BASE + '/approvals',
     Icon: HowToRegIcon,
     accent: colorAccent,
-    hidden: true,
   },
   {
     label: 'User Config',
-    path: `${BASE}/user-config`,
+    path: BASE + '/user-config',
     Icon: ManageAccountsIcon,
     accent: colorAccent,
-    hidden: true,
   },
-  { label: 'Reason Codes', path: `${BASE}/reason-codes`, Icon: CommentIcon, accent: colorAccent },
+  { label: 'Reason Codes', path: BASE + '/reason-codes', Icon: CommentIcon, accent: colorAccent },
   {
     label: 'Templates',
-    path: `${BASE}/templates`,
+    path: BASE + '/templates',
     Icon: FileCopyIcon,
     accent: colorAccent,
   },
-  { label: 'Calendars', path: `${BASE}/calendars`, Icon: CalendarMonthIcon, accent: colorAccent },
+  { label: 'Calendars', path: BASE + '/calendars', Icon: CalendarMonthIcon, accent: colorAccent },
+  { label: 'Timesheets', path: BASE + '/timesheets', Icon: TimerIcon, accent: colorAccent },
   {
-    label: 'Timesheets',
-    path: `${BASE}/timesheets`,
-    Icon: TuneIcon,
+    label: 'Reports',
+    path: BASE + '/reports',
+    Icon: AssessmentIcon,
     accent: colorAccent,
-    hidden: true,
   },
   {
     label: 'Expenses',
-    path: `${BASE}/expenses`,
+    path: BASE + '/expenses',
     Icon: ReceiptLongIcon,
     accent: colorAccent,
-    hidden: true,
   },
 ];
 
@@ -144,7 +142,7 @@ const DesktopNavList = ({
               transition: 'all 0.18s ease',
               color: isActive ? accent : 'text.secondary',
               bgcolor: isActive ? alpha(accent, 0.1) : 'transparent',
-              borderLeft: isActive ? `3px solid ${accent}` : '3px solid transparent',
+              borderLeft: isActive ? '3px solid ' + accent : '3px solid transparent',
               '&:hover': {
                 bgcolor: isActive ? alpha(accent, 0.1) : 'action.hover',
                 color: isActive ? accent : 'text.primary',
@@ -279,7 +277,7 @@ const MobilePillNav = ({
             color: isActive ? 'white' : 'text.secondary',
             fontSize: '0.72rem',
             fontWeight: isActive ? 700 : 500,
-            boxShadow: isActive ? `0 2px 8px ${alpha(accent, 0.4)}` : 'none',
+            boxShadow: isActive ? '0 2px 8px ' + alpha(accent, 0.4) : 'none',
             '&:hover': {
               bgcolor: isActive ? accent : alpha(accent, 0.1),
               color: isActive ? 'white' : accent,
@@ -319,6 +317,7 @@ const ConfigRoutes = () => (
       <Route path='reason-codes' element={<ReasonCodes />} />
       <Route path='calendars' element={<Calendars />} />
       <Route path='timesheets' element={<Timesheets />} />
+      <Route path='reports' element={<Reports />} />
       <Route path='expenses' element={<Expenses />} />
       <Route path='*' element={<Navigate to='general' replace />} />
     </Routes>

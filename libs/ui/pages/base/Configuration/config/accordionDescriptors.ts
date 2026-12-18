@@ -42,6 +42,7 @@ export const PAGE_GROUP_META: Record<string, PageGroupMeta> = {
   'reason-codes': { label: 'Reason Codes', color: '#dc2626', icon: 'RC' },
   calendars: { label: 'Calendars', color: '#d97706', icon: 'CA' },
   timesheets: { label: 'Timesheets', color: '#2563eb', icon: 'TS' },
+  reports: { label: 'Reports', color: '#7c3aed', icon: 'R' },
   expenses: { label: 'Expenses', color: '#059669', icon: 'EX' },
 };
 
@@ -137,6 +138,12 @@ export const ACCORDION_DESCRIPTORS: Record<string, AccordionDescriptor[]> = {
   timesheets: [
     { id: 'timesheet-projects', label: 'Timesheet Projects', icon: 'TP' },
     { id: 'project-category', label: 'Project Category', icon: 'PC' },
+  ],
+  reports: [
+    { id: 'ticket-reports', label: 'Ticket Reports', icon: 'TR' },
+    { id: 'resource-reports', label: 'Resource Reports', icon: 'RR' },
+    { id: 'sla-reports', label: 'SLA Reports', icon: 'SR' },
+    { id: 'financial-reports', label: 'Financial Reports', icon: 'FR' },
   ],
 };
 
