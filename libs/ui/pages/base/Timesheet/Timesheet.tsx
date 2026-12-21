@@ -43,6 +43,8 @@ import {
   darken,
 } from '@mui/material';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
+import ChatBubbleIcon from '@mui/icons-material/ChatBubble';
+import ChatBubbleOutlineIcon from '@mui/icons-material/ChatBubbleOutline';
 import PublicIcon from '@mui/icons-material/Public';
 import LockIcon from '@mui/icons-material/Lock';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -95,6 +97,12 @@ import { useStyles } from './styles';
 import LeaveDashboard from '../LeaveDashboard/LeaveDashboard';
 import { useConfiguration } from '../Configuration/hooks/useConfiguration';
 import { TimesheetLine, DayEntry } from './types/timesheet.types';
+import {
+  addDaysIso,
+  apiMondayFromUrlWeekStart,
+  bandFridayFromBandStart,
+  isApiMonday,
+} from './timesheetWeeks';
 import CreateLeaveModal, {
   AppliedLeave,
   KNOWN_LEAVE_TYPES,
@@ -104,6 +112,14 @@ export const theme_warning = '#ff9800';
 export const theme_success = '#008a00';
 export const theme_error = '#d32f2f';
 export const theme_draft = '#c5cae9';
+
+/* Open = the default, in-work state until a line is saved or submitted. */
+const theme_open = '#0ea5e9';
+
+/* The per-day comment icons (external + internal) share this one sky-blue,
+   matching the "Open" status colour so the pair reads as a single at-a-glance
+   indicator rather than two differently-tinted tags. */
+const COMMENT_ICON_COLOR = theme_open;
 
 /* ── Note types: external (client-visible, blue) vs internal (team-only, amber) ── */
 export type NoteKind = 'external' | 'internal';
@@ -116,17 +132,6 @@ const weekStartOf = (d: Date): string => {
   const m = String(start.getMonth() + 1).padStart(2, '0');
   const day = String(start.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
-};
-
-/** Add days to a "YYYY-MM-DD" ISO string (returns the same format). */
-const addDaysIso = (iso: string, days: number): string => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  date.setUTCDate(date.getUTCDate() + days);
-  const ey = date.getUTCFullYear();
-  const em = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const ed = String(date.getUTCDate()).padStart(2, '0');
-  return `${ey}-${em}-${ed}`;
 };
 
 /** "28 Nov 2026  -  04 Dec 2026" band label for a calendar row's range
@@ -173,9 +178,6 @@ const NOTE_TYPE_CONFIG: Record<
     editorTitle: 'Internal Comment',
   },
 };
-
-/* Open = the default, in-work state until a line is saved or submitted. */
-const theme_open = '#0ea5e9';
 
 /* status -> color, used for the per-row status dot and the Status card. */
 const statusColor = (status: string): string => {
@@ -556,6 +558,48 @@ const AdvancedNotesDialog = ({
       title='Advanced notes'
       editTitle='Advanced notes'
       subtitle='Applies to the entire timesheet for this week — shared across all lines.'
+      submitLabel='Save'
+      maxWidth='md'
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+        <NoteField kind='external' value={extDraft} onChange={setExtDraft} />
+        <NoteField kind='internal' value={intDraft} onChange={setIntDraft} />
+      </Box>
+    </ConfigFormDialog>
+  );
+};
+
+/* ── Day comment dialog: that weekday's external + internal comments for one
+   line, opened from the per-day comment icons in the day columns. Saved values
+   live on the line's dayExternalNotes / dayInternalNotes maps and persist via
+   the timesheet save/submit endpoints (the backend already stores them). */
+const DayNoteDialog = ({
+  dayKey,
+  externalNote,
+  internalNote,
+  onClose,
+  onSave,
+}: {
+  dayKey: string;
+  externalNote: string;
+  internalNote: string;
+  onClose: () => void;
+  onSave: (external: string, internal: string) => void;
+}) => {
+  const [extDraft, setExtDraft] = useState(externalNote);
+  const [intDraft, setIntDraft] = useState(internalNote);
+  const dayLabel = DAY_SHORT[dayKey] ?? dayKey;
+
+  return (
+    <ConfigFormDialog
+      open
+      onClose={onClose}
+      onSubmit={() => onSave(extDraft, intDraft)}
+      isEdit
+      icon={<StickyNote2Icon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      accent={APPROVED_ESTIMATES_ACCENT}
+      title={`${dayLabel} comments`}
+      subtitle='Daily external and internal comments for this weekday.'
       submitLabel='Save'
       maxWidth='md'
     >
@@ -1293,29 +1337,43 @@ const Timesheet = () => {
   const { classes, cx } = useStyles();
   const notify = useNotification();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
 
-  /* Read weekStart from the URL query param (?weekStart=YYYY-MM-DD, a
-     Monday) so the calendar views can deep-link into the submit page for a
-     specific API week. */
+  /* The URL carries the *display band* — `?weekStart=<Saturday>&weekEnd=<Friday>` —
+     mirroring the calendar rows and the pill label, so the address bar reads the
+     same range the grid shows. The timesheet API keys weeks on a Monday, so we
+     convert: band Saturday + 2 = the API Monday. */
   const urlWeekStart = searchParams.get('weekStart');
 
-  /* The selected week is a Monday ISO date ("YYYY-MM-DD"); the < / >
+  /* The selected week is an API Monday ISO date ("YYYY-MM-DD"); the < / >
      buttons shift it by 7 days. Drives both the API query and the day
-     columns of the grid. */
+     columns of the grid. Initialised from the URL band (Saturday) when present. */
   const [weekStart, setWeekStart] = useState<string>(() =>
     urlWeekStart && /^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)
-      ? urlWeekStart
+      ? apiMondayFromUrlWeekStart(urlWeekStart)
       : weekStartOf(new Date()),
   );
 
-  /* Sync weekStart when navigating directly with ?weekStart= in the URL */
+  /* Sync weekStart when navigating directly with ?weekStart=<Saturday> in the
+     URL (legacy Monday links still resolve correctly), and normalise the
+     param pair to the current Sat/Fri shape — a legacy Monday link or a
+     missing weekEnd is rewritten in place. `replace` keeps the address bar
+     tidy without a spare history entry. */
   useEffect(() => {
-    if (urlWeekStart && /^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)) {
-      setWeekStart(urlWeekStart);
+    if (!urlWeekStart || !/^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)) return;
+    setWeekStart(apiMondayFromUrlWeekStart(urlWeekStart));
+    const bandStart = isApiMonday(urlWeekStart)
+      ? addDaysIso(urlWeekStart, -2)
+      : urlWeekStart;
+    const bandEnd = bandFridayFromBandStart(bandStart);
+    if (searchParams.get('weekStart') !== bandStart || searchParams.get('weekEnd') !== bandEnd) {
+      const params = new URLSearchParams(searchParams);
+      params.set('weekStart', bandStart);
+      params.set('weekEnd', bandEnd);
+      setSearchParams(params, { replace: true });
     }
-  }, [urlWeekStart]);
+  }, [urlWeekStart, searchParams, setSearchParams]);
 
   const showCards = useMediaQuery('(max-width: 768px)');
   const { timesheets } = useConfiguration();
@@ -1390,6 +1448,10 @@ const Timesheet = () => {
     action: () => void;
   }>({ open: false, label: '', action: () => {} });
   const [showDetailedTotals, setShowDetailedTotals] = useState(true);
+  /* Show/hide the per-day comment icons (external blue + internal amber) that
+     render under each day cell. Default off — they're an at-a-glance
+     indicator, like the detailed-totals rows. */
+  const [showComments, setShowComments] = useState(false);
   const [selectedLineIds, setSelectedLineIds] = useState<Record<string, boolean>>({});
   /* Withdraw dialog: opened when the user clicks the "Withdraw" action on a
      submitted sheet — captures a reason comment before sending to the API. */
@@ -1404,7 +1466,21 @@ const Timesheet = () => {
   const [withdrawTimesheet] = useWithdrawTimesheetMutation();
   const [deleteLine] = useDeleteTimesheetLineMutation();
 
-  const shiftWeek = (delta: number) => setWeekStart((ws) => addDaysIso(ws, delta * 7));
+  /* Set the displayed week in state AND mirror it into the URL. The URL shows
+     the on-screen band (?weekStart=<Saturday>&weekEnd=<Friday>); the state and
+     API queries keep using the API Monday anchor, converted here. Each change
+     pushes a history entry, so back/forward walks the weeks in
+     reverse/forward and finally leaves the page — standard pager behaviour. */
+  const applyWeek = (next: string) => {
+    setWeekStart(next);
+    const params = new URLSearchParams(searchParams);
+    params.set('weekStart', addDaysIso(next, -2)); // band Saturday
+    params.set('weekEnd', addDaysIso(next, 4)); // band Friday
+    setSearchParams(params);
+  };
+
+  /* Shift the displayed week by N weeks (±7 days) and sync the URL. */
+  const shiftWeek = (delta: number) => applyWeek(addDaysIso(weekStart, delta * 7));
 
   /* Seed the local table + week-level notes from the API's copy of the week —
      but only on the week's first load, or right after one of this user's own
@@ -1534,7 +1610,7 @@ const Timesheet = () => {
       );
     } else {
       pendingLeaveLines.current = [...pendingLeaveLines.current, line];
-      setWeekStart(leaveWeekStart);
+      applyWeek(leaveWeekStart);
       expectReseed.current = true;
       notify.success(
         `${leave.days} ${leave.days === 1 ? 'day' : 'days'} of ${leave.leaveType} added to the week of ${leaveWeekStart}`,
@@ -1621,8 +1697,9 @@ const Timesheet = () => {
 
   /* The header label must describe the API week the table shows — the Monday
      `weekStart` and the six days after it. The calendar views deep-link with
-     the containing week's Monday only (?weekStart=), so the label, the table
-     columns and the API always agree. */
+     the containing band's Saturday (?weekStart=Saturday), converted to the
+     API Monday on load, so the label, the table columns and the API always
+     agree. */
   const weekRangeLabel = useMemo(() => formatWeekRange(weekStart), [weekStart]);
 
   /* "Copy from timesheet": the day keys line up identically between any two
@@ -2097,6 +2174,13 @@ const Timesheet = () => {
       onClick: () => setShowDetailedTotals((v) => !v),
       hideWhenSubmitted: true,
     },
+    {
+      label: showComments ? 'Hide comments' : 'Show comments',
+      icon: ChatBubbleIcon,
+      color: '#0f766e',
+      onClick: () => setShowComments((v) => !v),
+      hideWhenSubmitted: true,
+    },
     /* "Apply leaves": the pop-out Time-Off dialog (same one the Leave
        Dashboard's button opens). Submitting closes it and drops the user
        straight back on this entry form — no redirect needed. */
@@ -2546,7 +2630,8 @@ const Timesheet = () => {
                       );
                       const isLocked = sheetLockedForEdit;
                       return (
-                        <TableRow key={line.id} className={classes.dataRow}>
+                        <React.Fragment key={line.id}>
+                          <TableRow className={classes.dataRow}>
                           <TableCell className={classes.selectCell}>
                             <CenteredCheckbox className={classes.selectCheckboxBox}>
                               <Checkbox
@@ -2739,7 +2824,70 @@ const Timesheet = () => {
                               </Tooltip>
                             </Stack>
                           </TableCell>
-                        </TableRow>
+                          </TableRow>
+
+                          {/* Comment indicators as their own row: one compact
+                              row under the line's main row, spanning the day
+                              columns — each day cell shows the external
+                              (filled) + internal (outlined) message icons in
+                              one green; clicking opens the matching note
+                              dialog. Hidden by default, toggled by the
+                              "Show comments" toolbar action. */}
+                          {showComments && (
+                            <TableRow className={classes.commentsRow}>
+                              {/* leading columns (select → Billable) are blank */}
+                              <TableCell colSpan={7} />
+                              {week.map((d) => (
+                                <TableCell key={d.key} className={classes.dayColumn}>
+                                  <Box className={classes.dayComments}>
+                                    {/* One pair of icons per weekday: the filled
+                                        bubble = that day's external comment, the
+                                        outlined bubble = its internal comment.
+                                        Both open the day's comment editor. */}
+                                    <Tooltip
+                                      title={
+                                        isLocked
+                                          ? 'View daily comments'
+                                          : 'Edit daily external + internal comments'
+                                      }
+                                    >
+                                      <ChatBubbleIcon
+                                        sx={{
+                                          fontSize: '0.9rem',
+                                          color: COMMENT_ICON_COLOR,
+                                          cursor: isLocked ? 'default' : 'pointer',
+                                        }}
+                                        onClick={() =>
+                                          !isLocked && openDayNoteDialog(line.id, d.key)
+                                        }
+                                      />
+                                    </Tooltip>
+                                    <Tooltip
+                                      title={
+                                        isLocked
+                                          ? 'View daily comments'
+                                          : 'Edit daily external + internal comments'
+                                      }
+                                    >
+                                      <ChatBubbleOutlineIcon
+                                        sx={{
+                                          fontSize: '0.9rem',
+                                          color: COMMENT_ICON_COLOR,
+                                          cursor: isLocked ? 'default' : 'pointer',
+                                        }}
+                                        onClick={() =>
+                                          !isLocked && openDayNoteDialog(line.id, d.key)
+                                        }
+                                      />
+                                    </Tooltip>
+                                  </Box>
+                                </TableCell>
+                              ))}
+                              {/* trailing columns (Total Hours → actions) blank */}
+                              <TableCell colSpan={3} />
+                            </TableRow>
+                          )}
+                        </React.Fragment>
                       );
                     })}
 
@@ -3090,6 +3238,24 @@ const Timesheet = () => {
           onSave={saveNoteDialog}
         />
       )}
+
+      {/* ── Day comment dialog: that weekday's external + internal comments
+          for the clicked line, opened from the per-day comment icons. ── */}
+      {dayNoteDialog.open &&
+        (() => {
+          const dl = lines.find((l) => l.id === dayNoteDialog.lineId);
+          if (!dl) return null;
+          const day = dayNoteDialog.dayKey;
+          return (
+            <DayNoteDialog
+              dayKey={day}
+              externalNote={dl.dayExternalNotes?.[day] ?? ''}
+              internalNote={dl.dayInternalNotes?.[day] ?? ''}
+              onClose={closeDayNoteDialog}
+              onSave={(ext, int) => saveDayNoteDialog(dayNoteDialog.lineId, day, ext, int)}
+            />
+          );
+        })()}
 
       {/* ── Advanced notes dialog: week-level external + internal comments ── */}
       {advancedNotesOpen && (

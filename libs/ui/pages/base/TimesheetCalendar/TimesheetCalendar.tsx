@@ -12,6 +12,7 @@ import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 /* The dashboard owns the timesheet status data and the month builders, so
    this page reuses them rather than keeping a second copy in sync. */
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
+import { apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
 import { useStyles } from './styles';
 import { SearchField } from '../Configuration/shared/SearchField';
 import {
@@ -221,16 +222,14 @@ const TimesheetCalendar = () => {
       );
       return;
     }
-    /* Navigate to the submit page for the API week (Monday anchor) that
-       CONTAINS the clicked day: Sat → 5 days back, Sun → 6 days back,
-       Mon–Fri → their own week's Monday. (The submit page's header reads
-       the Monday week; displayStart was dropped with ServiceOps-209.) */
+    /* Navigate to the submit page for the display band that CONTAINS the
+       clicked day. The URL carries the band's Saturday/Friday (the same range
+       the grid shows); the submit page converts Saturday → the API Monday. */
     const dt = new Date(d.year, d.monthIndex, d.day);
-    const w = dt.getDay();
-    const diff = w === 0 ? -6 : w === 6 ? -5 : 1 - w;
-    dt.setDate(dt.getDate() + diff);
-    const weekStart = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-    navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
+    const { bandStart } = apiWeekForDate(dt);
+    navigateToPath(
+      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
+    );
   };
 
   /* The colour rule shared with the dashboard card: timesheet days draw the
@@ -280,14 +279,15 @@ const TimesheetCalendar = () => {
     return satStr < MIN_DATE_STR;
   };
 
-  /* The API week (Monday anchor) a Sat→Fri row belongs to: the row's Monday
-     is two days after its Saturday. */
+  /* A Sat→Fri row's band: the row's first cell IS the band's Saturday. Link
+     the submit page with that Saturday + the band's Friday; the submit page
+     converts Saturday → the API Monday. */
   const openWeek = (week: CalendarMonthDay[]) => {
     const sat = new Date(week[0].year, week[0].monthIndex, week[0].day);
-    const monday = new Date(sat);
-    monday.setDate(sat.getDate() + 2);
-    const weekStart = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
-    navigateToPath(`${BasePath.TIMESHEET_SUBMIT}?weekStart=${weekStart}`);
+    const bandStart = toIsoDate(sat);
+    navigateToPath(
+      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
+    );
   };
 
   const renderDgDayCell = (d: CalendarMonthDay, keyPrefix: string, tall = false) => {

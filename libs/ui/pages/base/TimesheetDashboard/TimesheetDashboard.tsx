@@ -25,7 +25,18 @@ import {
   MONTH_NAMES,
   STATUS_BY_MONTH,
 } from './data/timesheetDashboard.data';
-import { useLazyGetTimesheetQuery } from '@serviceops/services';
+import dayjs from 'dayjs';
+import CreateLeaveModal from './CreateLeaveModal';
+import {
+  apiWeekForDate,
+  bandFridayFromBandStart,
+  toIsoDate,
+} from '../Timesheet/timesheetWeeks';
+import {
+  useGetLeaveBalanceQuery,
+  useGetLeaveRequestsQuery,
+  useLazyGetTimesheetQuery,
+} from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 
 /* Saturday-first column order (weekend leads, weekdays follow), matching the
@@ -39,15 +50,12 @@ const WEEKDAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
  * - a rejected leave application reverts to the colourless "no entry" state
  */
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#2563eb', // light blue line
-  pending: '#d97706', // pending for approval — orange line
-  approved: '#008a00', // green line
-  missed: '#d32029', // missed entry — red line
-  /* full-day fills that read as "not a working day":
-       PTO — green; public holiday — purple */
+  draft: '#2563eb',
+  pending: '#d97706',
+  approved: '#008a00',
+  missed: '#d32029',
   pto: '#008a00',
   holiday: '#7c3aed',
-  /* no colour on purpose: a rejected leave day is back to "no entry" */
   rejected: '#e2e8f0',
   none: '#e2e8f0',
 };
@@ -215,6 +223,49 @@ const TimesheetDashboard = () => {
     side: 'left',
   });
 
+  /* ── Apply Leave modal state ── */
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
+  const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
+  const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
+
+  /* The set of "YYYY-MM-DD" dates that already carry a submitted or approved
+     leave request. Days in this set must not offer "Apply for leave" again
+     (no tooltip, no dialog) — they are already on leave. */
+  const leaveAppliedDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const req of leaveRequests) {
+      if (req.status !== 'submitted' && req.status !== 'approved') continue;
+      /* Cover every calendar day from the request's start through its end.
+         The dates are plain "YYYY-MM-DD" calendar strings, so parse with
+         dayjs to iterate the calendar dates without UTC offset shifts. */
+      let cursor = dayjs(req.startDate);
+      const end = req.endDate ? dayjs(req.endDate) : cursor;
+      while (cursor.isSame(end, 'day') || cursor.isBefore(end, 'day')) {
+        set.add(cursor.format('YYYY-MM-DD'));
+        cursor = cursor.add(1, 'day');
+      }
+    }
+    return set;
+  }, [leaveRequests]);
+
+  const hasLeaveApplied = (d: TimesheetDay): boolean => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return leaveAppliedDates.has(key);
+  };
+
+  const handleLeaveModalClose = () => {
+    setLeaveModalOpen(false);
+    setSelectedLeaveDate('');
+  };
+
+  const handleLeaveSuccess = () => {
+    setLeaveModalOpen(false);
+    setSelectedLeaveDate('');
+    notify.success('Time-Off request submitted successfully');
+    setRefreshTick((t) => t + 1);
+  };
+
   const monthDays = useMemo(
     () => buildMonthDays(viewDate.year, viewDate.monthIndex, STATUS_BY_MONTH),
     [viewDate.year, viewDate.monthIndex],
@@ -248,14 +299,12 @@ const TimesheetDashboard = () => {
 
   const closeDayMenu = () => setMenu((m) => ({ ...m, open: false, anchorEl: null }));
 
-  /* The API week (Monday anchor) that contains the given calendar date:
-     Sat → 5 days back, Sun → 6 days back, Mon–Fri → their week's Monday.
-     This is the only week the timesheet submit page needs. */
-  const apiWeekMonday = (d: Date): string => {
-    const w = d.getDay();
-    const diff = w === 0 ? -6 : w === 6 ? -5 : 1 - w;
-    d.setDate(d.getDate() + diff);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  /* The display band (Saturday → Friday) that contains the given date, as the
+     two URL params the submit page expects: ?weekStart=<Sat>&weekEnd=<Fri>.
+     Saturday/Sunday click into the band that just ended. */
+  const weekUrlFor = (d: Date): string => {
+    const { bandStart } = apiWeekForDate(d);
+    return `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`;
   };
 
   /* A row is "before the start" when its Saturday (the row's first cell, the
@@ -270,16 +319,12 @@ const TimesheetDashboard = () => {
 
   const handleEditView = () => {
     closeDayMenu();
-    /* Open the submit page for the API week (Monday) containing the clicked
-       day — Saturday/Sunday click into the week that just ended. */
     const clicked =
       menu.week && menu.week.length > 0
         ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
         : undefined;
-    const monday = clicked
-      ? apiWeekMonday(new Date(clicked.year, clicked.monthIndex, clicked.day))
-      : apiWeekMonday(new Date());
-    navigateToPath(`${submitPath}?weekStart=${monday}`);
+    const date = clicked ? new Date(clicked.year, clicked.monthIndex, clicked.day) : new Date();
+    navigateToPath(weekUrlFor(date));
   };
 
   const handleCopyFromPrevWeek = () => {
@@ -294,26 +339,21 @@ const TimesheetDashboard = () => {
 
   const handleOnBehalfOf = () => {
     closeDayMenu();
-    /* Same week target as "Edit/View": the API Monday containing the
-       clicked day. */
+    /* Same band target as "Edit/View": the Saturday → Friday range containing
+       the clicked day. */
     const clicked =
       menu.week && menu.week.length > 0
         ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
         : undefined;
-    const monday = clicked
-      ? apiWeekMonday(new Date(clicked.year, clicked.monthIndex, clicked.day))
-      : apiWeekMonday(new Date());
-    navigateToPath(`${submitPath}?weekStart=${monday}`);
+    const date = clicked ? new Date(clicked.year, clicked.monthIndex, clicked.day) : new Date();
+    navigateToPath(weekUrlFor(date));
   };
 
   const handleAddWeekEntry = (week: TimesheetDay[]) => {
-    /* week[0] is the row's Saturday (Saturday-first grid); the row's API week
-       starts on the Monday two days later. */
-    const sat = new Date(week[0].year, week[0].monthIndex, week[0].day);
-    const mondayDate = new Date(sat);
-    mondayDate.setDate(sat.getDate() + 2);
-    const monday = `${mondayDate.getFullYear()}-${String(mondayDate.getMonth() + 1).padStart(2, '0')}-${String(mondayDate.getDate()).padStart(2, '0')}`;
-    navigateToPath(`${submitPath}?weekStart=${monday}`);
+    /* week[0] is the row's Saturday (Saturday-first grid) — the band start
+       itself, with Friday six days later. */
+    const bandStart = toIsoDate(new Date(week[0].year, week[0].monthIndex, week[0].day));
+    navigateToPath(`${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`);
   };
 
   /* ── Shared day look ── */
@@ -339,10 +379,20 @@ const TimesheetDashboard = () => {
     return dayStatuses[key] || d.status;
   };
 
+  /* Open the Apply Leave dialog with the given day's date pre-filled. */
+  const openLeaveModal = (d: TimesheetDay) => {
+    const dateStr = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    setSelectedLeaveDate(dateStr);
+    setLeaveModalOpen(true);
+  };
+
   /* ── Month view ── */
   const renderDayCell = (d: TimesheetDay, idx: number, week?: TimesheetDay[]) => {
     const isOutside = !d.inMonth;
     const status = getDayStatus(d);
+    /* A day that already carries a submitted/approved leave request is "on
+       leave" — it must not offer to apply for leave again. */
+    const onLeave = !isOutside && hasLeaveApplied(d);
     /* Timesheet days get the coloured underline; PTO and public holidays get
        the full-day tint instead. Rejected (and out-of-month) days carry no
        colour — a rejected leave is back to "no entry". */
@@ -361,16 +411,20 @@ const TimesheetDashboard = () => {
     const fullDay = FULL_DAY_STATUSES[status];
     const bgClass = isToday(d) ? classes.todayBg : '';
     const dayTimes = getDayTimes(d);
+    /* Days the user can act on: in-month AND not already on leave. Those are
+       the only ones that get the "click and Apply for leave" tooltip + click. */
+    const canApplyLeave = !isOutside && !onLeave;
 
-    return (
+    const cellContent = (
       <MuiBox
         key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
         className={cx(classes.dayCell, statusClass, bgClass)}
         sx={{
-          cursor: 'default',
+          cursor: canApplyLeave ? 'pointer' : 'default',
           position: 'relative',
           ...(fullDay ? { backgroundColor: `${STATUS_COLORS[status]}1f` } : null),
         }}
+        onClick={canApplyLeave ? () => openLeaveModal(d) : undefined}
       >
         <Typography
           variant='body2'
@@ -396,6 +450,18 @@ const TimesheetDashboard = () => {
         {/* today grey marker line — sits at the bottom of the cell */}
         {isToday(d) && !fullDay && <MuiBox className={classes.todayMarkerLine} />}
       </MuiBox>
+    );
+
+    /* Only in-month, not-yet-on-leave days get the "Apply for leave" tooltip
+       and the click that opens the dialog. Out-of-month spillover days and
+       days that already have leave applied render as plain, non-interactive
+       cells. */
+    if (!canApplyLeave) return cellContent;
+
+    return (
+      <Tooltip title='click and Apply for leave' placement='top' arrow enterDelay={200} leaveDelay={100}>
+        <Box sx={{ display: 'inline-block', cursor: 'pointer' }}>{cellContent}</Box>
+      </Tooltip>
     );
   };
 
@@ -670,6 +736,16 @@ const TimesheetDashboard = () => {
           ))}
         </MuiBox>
       </MuiBox>
+
+      {/* ── Apply Leave modal ── */}
+      <CreateLeaveModal
+        open={leaveModalOpen}
+        onClose={handleLeaveModalClose}
+        onSuccess={handleLeaveSuccess}
+        leaveTypes={leaveBalances.map((b) => b.leaveType)}
+        initialStartDate={selectedLeaveDate}
+        initialEndDate={selectedLeaveDate}
+      />
 
       {/* ── Day edit/view popup ── */}
       <Menu

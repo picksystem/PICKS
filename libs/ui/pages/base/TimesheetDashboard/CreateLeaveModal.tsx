@@ -122,6 +122,10 @@ interface CreateLeaveModalProps {
   onSuccess: (leave: AppliedLeave) => void;
   /** Leave type labels taken from the user's balances (drives the type dropdown). */
   leaveTypes: string[];
+  /** Pre-fill start date when the modal is opened from a calendar day ("YYYY-MM-DD"). */
+  initialStartDate?: string;
+  /** Pre-fill end date when the modal is opened from a calendar day ("YYYY-MM-DD"). */
+  initialEndDate?: string;
 }
 
 /**
@@ -132,7 +136,7 @@ interface CreateLeaveModalProps {
  * Posts a new leave request via /api/user/leave/requests and refreshes the
  * caller's data.
  */
-const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveModalProps) => {
+const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes, initialStartDate, initialEndDate }: CreateLeaveModalProps) => {
   const [leaveType, setLeaveType] = useState('');
   const [typeInput, setTypeInput] = useState('');
   const [typeOptionsOpen, setTypeOptionsOpen] = useState(false);
@@ -165,9 +169,14 @@ const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes }: CreateLeaveM
   ];
 
   /* Reset the transient search state when the dialog opens, mirroring the
-     currently selected type in the input. */
+     currently selected type in the input. Also pre-fill dates when opened
+     from a calendar day hover. */
   useEffect(() => {
-    if (open) setTypeInput(selected);
+    if (open) {
+      setTypeInput(selected);
+      if (initialStartDate) setStartDate(initialStartDate);
+      if (initialEndDate) setEndDate(initialEndDate);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 

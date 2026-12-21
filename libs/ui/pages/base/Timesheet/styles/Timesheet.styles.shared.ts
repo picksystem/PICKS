@@ -598,6 +598,33 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     },
   },
 
+  /* A line's dedicated comment row (shown when "Show comments" is on): a thin
+     strip directly under the line's main row, spanning the day columns. The
+     empty leading/trailing cells keep the icon columns aligned under the
+     day inputs above. Same height/centering as the other sub-rows (Total
+     Hours etc.) so the icons sit mid-row, not top-crunched. */
+  commentsRow: {
+    '& td': {
+      height: 34,
+      paddingTop: 0,
+      paddingBottom: 0,
+      verticalAlign: 'middle' as const,
+      textAlign: 'center' as const,
+      backgroundColor: theme.palette.background.paper,
+    },
+  },
+
+  /* The external (filled) + internal (outlined) message icons, side by side,
+     centred in the day column. Full width so the pair stays centred under
+     the day input above. */
+  dayComments: {
+    display: 'flex' as const,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing(0.25, 0.5),
+  },
+
   dayCell: {
     textAlign: 'center' as const,
     fontSize: '0.8rem',

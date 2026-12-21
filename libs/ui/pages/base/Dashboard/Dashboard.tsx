@@ -13,6 +13,10 @@ import {
   Tab as TabIcon,
   Edit as EditIcon,
   Delete as DeleteIcon,
+  Refresh as RefreshIcon,
+  Groups as GroupsIcon,
+  ArrowForward as ArrowForwardIcon,
+  FileCopy as FileCopyIcon,
 } from '@mui/icons-material';
 import { ConfigFormDialog, ConfigDeleteDialog } from '@serviceops/configdialogs';
 import { useNotification, useDebounce, useFieldError } from '@serviceops/hooks';
@@ -38,10 +42,10 @@ import {
   Chip as DSChip,
   Grid,
   GridItem,
-  Button as DSButton,  
+  Button as DSButton,
   TextField as DSTextField,
   Typography as DSTypography,
-  Tooltip
+  Tooltip,
 } from '../../../components';
 import { useStyles } from './styles';
 import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
@@ -52,10 +56,27 @@ interface WidgetCardProps {
   total?: number;
   /** When present the card's "Remove" menu item removes the widget from the dashboard. */
   onRemove?: () => void;
+  /** Edit the widget (opens the settings dialog pre-filled). */
+  onEdit?: () => void;
+  /** Copy the widget as a new card with the same config. */
+  onCopy?: () => void;
+  /** Move the widget to another dashboard page. */
+  onMove?: () => void;
+  /** Offer / re-assign the widget (placeholder for future). */
+  onOffer?: () => void;
   children: React.ReactNode;
 }
 
-const WidgetCard = ({ title, total, onRemove, children }: WidgetCardProps) => {
+const WidgetCard = ({
+  title,
+  total,
+  onRemove,
+  onEdit,
+  onCopy,
+  onMove,
+  onOffer,
+  children,
+}: WidgetCardProps) => {
   const { classes } = useStyles();
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
 
@@ -81,17 +102,38 @@ const WidgetCard = ({ title, total, onRemove, children }: WidgetCardProps) => {
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
           transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         >
-          <MenuItem onClick={() => setAnchorEl(null)}>Refresh</MenuItem>
-          {onRemove && (
-            <MenuItem
-              onClick={() => {
-                setAnchorEl(null);
-                onRemove();
-              }}
-            >
-              Remove
+          <MenuItem onClick={() => setAnchorEl(null)}>
+            <RefreshIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
+            Refresh
+          </MenuItem>
+          {onOffer && (
+            <MenuItem onClick={() => { setAnchorEl(null); onOffer(); }}>
+              <GroupsIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
+              Offer
             </MenuItem>
           )}
+          <MenuItem onClick={() => { setAnchorEl(null); onMove?.(); }}>
+            <ArrowForwardIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
+            Move To Other Tab
+          </MenuItem>
+          <MenuItem onClick={() => { setAnchorEl(null); onEdit?.(); }}>
+            <EditIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
+            Edit
+          </MenuItem>
+          <MenuItem onClick={() => setAnchorEl(null)} disabled={!onCopy}>
+            <FileCopyIcon sx={{ fontSize: 18, mr: 1, color: '#9ca3af' }} />
+            Copy
+          </MenuItem>
+          <MenuItem
+            onClick={() => {
+              setAnchorEl(null);
+              onRemove?.();
+            }}
+            sx={{ color: '#dc2626' }}
+          >
+            <DeleteIcon sx={{ fontSize: 18, mr: 1, color: '#dc2626' }} />
+            Remove
+          </MenuItem>
         </Menu>
       </Box>
       {total !== undefined && (
@@ -187,7 +229,14 @@ const HorizontalBarChart = ({
 };
 
 /** The MUI md size (1–12 of 12 columns) for a widget's 1–4 column config. */
-const widgetMdSize = (size: number): number => Math.min(12, Math.max(3, Math.round((size / 4) * 12)));
+const widgetMdSize = (size: number): number => {
+  // A missing / NaN size (legacy "{}" configs saved before the dialog had a
+  // Layout picker) would otherwise make GridItem drop its md width and the
+  // card fall back to full-width (stacking). Default to the dialog's 2-of-4
+  // so two cards share a row.
+  const s = Number.isFinite(size) && size > 0 ? size : DEFAULT_WIDGET_CONFIG.size;
+  return Math.min(12, Math.max(3, Math.round((s / 4) * 12)));
+};
 
 /**
  * Which visualization family a saved config uses, so a widget card renders the
