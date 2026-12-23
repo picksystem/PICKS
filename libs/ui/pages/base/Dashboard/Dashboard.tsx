@@ -21,12 +21,14 @@ import {
 import { ConfigFormDialog, ConfigDeleteDialog } from '@serviceops/configdialogs';
 import { useNotification, useDebounce, useFieldError } from '@serviceops/hooks';
 import {
+  useGetDashboardPagesQuery,
   useSearchDashboardPagesQuery,
   useCreateDashboardPageMutation,
   useUpdateDashboardPageMutation,
   useDeleteDashboardPageMutation,
   useGetDashboardWidgetsQuery,
   useCreateDashboardWidgetMutation,
+  useUpdateDashboardWidgetMutation,
   useDeleteDashboardWidgetMutation,
 } from '@serviceops/services';
 import { IUserDashboard } from '@serviceops/interfaces';
@@ -46,6 +48,7 @@ import {
   TextField as DSTextField,
   Typography as DSTypography,
   Tooltip,
+  RadioGroup as DSRadioGroup,
 } from '../../../components';
 import { useStyles } from './styles';
 import { WidgetSettingsDialog } from './WidgetSettings/WidgetSettingsDialog';
@@ -229,13 +232,12 @@ const HorizontalBarChart = ({
 };
 
 /** The MUI md size (1–12 of 12 columns) for a widget's 1–4 column config. */
-const widgetMdSize = (size: number): number => {
-  // A missing / NaN size (legacy "{}" configs saved before the dialog had a
-  // Layout picker) would otherwise make GridItem drop its md width and the
-  // card fall back to full-width (stacking). Default to the dialog's 2-of-4
-  // so two cards share a row.
-  const s = Number.isFinite(size) && size > 0 ? size : DEFAULT_WIDGET_CONFIG.size;
-  return Math.min(12, Math.max(3, Math.round((s / 4) * 12)));
+// Column span for a widget's 1–4 "Size" preset: 1 of 4 → 1 column, 2 of 4 →
+// 2 columns, etc. A missing size (legacy "{}" configs saved before the Layout
+// picker existed) falls back to the dialog default (2 of 4).
+const widgetColSpan = (size: number): number => {
+  const s = Number.isFinite(size) ? Math.round(size) : 0;
+  return Math.min(4, Math.max(1, s || DEFAULT_WIDGET_CONFIG.size));
 };
 
 /**
@@ -523,6 +525,65 @@ const PageDialog = ({
   );
 };
 
+/**
+ * "Move To Other Tab" — pick which dashboard the widget should live on.
+ * "Home" moves it to the default dashboard (pageId null); any named page
+ * moves it to that page. Built on the same ConfigFormDialog shell as the
+ * other dashboard dialogs.
+ */
+interface MoveWidgetDialogProps {
+  open: boolean;
+  onClose: () => void;
+  /** The widget being moved (its title is shown in the header). */
+  widget: IDashboardWidget | null;
+  /** Destination list — the Home entry is prepended automatically. */
+  pages: IUserDashboard[];
+  onMove: (widgetId: string, pageId: string | null) => void;
+}
+
+const MoveWidgetDialog = ({ open, onClose, widget, pages, onMove }: MoveWidgetDialogProps) => {
+  const [target, setTarget] = React.useState<string | null>(null);
+
+  // Reset the selection each open (a stale pick from a previous widget would
+  // otherwise silently move to the wrong destination).
+  React.useEffect(() => {
+    if (open) setTarget(null);
+  }, [open]);
+
+  const handleMove = () => {
+    if (!widget || target === null) return;
+    onMove(widget.id, target === 'home' ? null : target);
+  };
+
+  return (
+    <ConfigFormDialog
+      open={open}
+      onClose={onClose}
+      onSubmit={handleMove}
+      isEdit
+      icon={<ArrowForwardIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      accent='#2563eb'
+      title='Move To Other Tab'
+      // The shell prefixes "Edit " when isEdit; pin the exact header text.
+      editTitle='Move To Other Tab'
+      subtitle={widget ? `Choose a new dashboard for “${widget.title}”` : 'Choose a destination'}
+      submitLabel='Move'
+      maxWidth='sm'
+    >
+      <Box sx={{ p: 2 }}>
+        <DSRadioGroup
+          value={target ?? ''}
+          onChange={(_: unknown, v: string) => setTarget(v === 'home' ? 'home' : v || null)}
+          options={[
+            { value: 'home', label: 'Home (default dashboard)' },
+            ...pages.map((p) => ({ value: p.id, label: p.name })),
+          ]}
+        />
+      </Box>
+    </ConfigFormDialog>
+  );
+};
+
 interface PageToolbarProps {
   onNew: () => void;
   search: string;
@@ -669,7 +730,11 @@ const Dashboard = () => {
   // page — `activePage?.id`, or the home dashboard when `activePage` is null —
   // and render in a "Custom Widgets" row at the bottom of the dashboard.
   const [widgetDialogOpen, setWidgetDialogOpen] = React.useState(false);
+  // When editing, the dialog opens pre-filled with this widget's config and
+  // saving routes through the PUT endpoint instead of POST.
+  const [editingWidget, setEditingWidget] = React.useState<IDashboardWidget | null>(null);
   const [createWidget] = useCreateDashboardWidgetMutation();
+  const [updateWidget] = useUpdateDashboardWidgetMutation();
   const [removeWidget] = useDeleteDashboardWidgetMutation();
 
   // The open page id drives the scoped widget list: a named page fetches its
@@ -691,17 +756,74 @@ const Dashboard = () => {
       // A corrupt JSON blob shouldn't blank the whole dashboard — fall back to
       // the defaults and keep the saved title.
     }
+    // Rows saved before the name was stored inside the config carry it only
+    // as the row title — seed the wizard's name field from it so "Edit" opens
+    // with the card's actual name, not a blank.
+    if (!config.name && row.title) config.name = row.title;
     return { id: row.id, title: row.title, config };
   });
+
+  // Open the dialog in "new" mode — a blank config, starting at step 1.
+  const handleNewWidget = () => {
+    setEditingWidget(null);
+    setWidgetDialogOpen(true);
+  };
+
+  // Open the dialog in "edit" mode — pre-filled with this widget's config,
+  // jumped straight to the settings step. The card's 3-dot → Edit routes here.
+  const handleEditWidget = (id: string) => {
+    const target = widgets.find((w) => w.id === id);
+    if (!target) return;
+    setEditingWidget(target);
+    setWidgetDialogOpen(true);
+  };
 
   const handleSaveWidget = (config: IWidgetConfig) => {
     const title = config.name.trim();
     setWidgetDialogOpen(false);
-    notify.success(`Widget “${title}” added to the dashboard`);
-    // Fire-and-forget: the mutation's tag invalidation re-fetches the page's
-    // widgets, so the new card appears once the POST lands.
-    void createWidget({ title, config: config as unknown as Record<string, unknown>, pageId: widgetPageId }).catch(
-      () => notify.error('Could not save the widget — please try again'),
+    const cfg = config as unknown as Record<string, unknown>;
+    if (editingWidget) {
+      // Update path: PUT to the existing row, keep it on its current page.
+      notify.success(`Widget “${title}” updated`);
+      void updateWidget({ id: editingWidget.id, title, config: cfg, pageId: widgetPageId }).catch(
+        () => notify.error('Could not save the widget — please try again'),
+      );
+    } else {
+      // Create path: POST a fresh row on the current page.
+      notify.success(`Widget “${title}” added to the dashboard`);
+      void createWidget({ title, config: cfg, pageId: widgetPageId }).catch(
+        () => notify.error('Could not save the widget — please try again'),
+      );
+    }
+    // Clear the editing target after dispatch; the dialog's own close effect
+    // re-initializes state for the next open.
+    setEditingWidget(null);
+  };
+
+  // "Move To Other Tab": pick a destination page (Home = null or a named page)
+  // and re-point the widget row's pageId via the existing PUT endpoint. The
+  // page list is the full named-page set (Home is prepended in the dialog).
+  const [moveWidget, setMoveWidget] = React.useState<IDashboardWidget | null>(null);
+  const [moveDialogOpen, setMoveDialogOpen] = React.useState(false);
+  const { data: allPages = [] } = useGetDashboardPagesQuery();
+
+  const handleMoveWidget = (id: string) => {
+    const target = widgets.find((w) => w.id === id);
+    if (!target) return;
+    setMoveWidget(target);
+    setMoveDialogOpen(true);
+  };
+
+  const handleConfirmMove = (widgetId: string, destinationPageId: string | null) => {
+    setMoveDialogOpen(false);
+    const moved = widgets.find((w) => w.id === widgetId);
+    const destination =
+      destinationPageId === null
+        ? 'Home'
+        : allPages.find((p) => p.id === destinationPageId)?.name ?? destinationPageId;
+    notify.success(`Widget “${moved?.title ?? ''}” moved to ${destination}`);
+    void updateWidget({ id: widgetId, pageId: destinationPageId }).catch(
+      () => notify.error('Could not move the widget — please try again'),
     );
   };
 
@@ -867,27 +989,31 @@ const Dashboard = () => {
   // page's sole content on named pages.
   const renderSavedWidgets = () =>
     widgets.length === 0 ? null : (
-      <Grid className={classes.widgetGrid}>
-        <MUIGrid container spacing={3}>
-          {widgets.map((widget) => {
-            // "Total:" only shows alongside a real chart body — a card that
-            // falls back to "No data to display" (no viz picked / empty
-            // config) has no total, matching the reference.
-            const family = vizFamily(widget.config);
-            return (
-              <GridItem key={widget.id} xs={12} md={widgetMdSize(widget.config.size)}>
-                <WidgetCard
-                  title={widget.title}
-                  total={family && widget.config.showTotals ? widgetDemo(widget).total : undefined}
-                  onRemove={() => handleRemoveWidget(widget.id)}
-                >
-                  <DynamicWidgetBody widget={widget} />
-                </WidgetCard>
-              </GridItem>
-            );
-          })}
-        </MUIGrid>
-      </Grid>
+      // Flow grid: cards pack left-to-right by their "Size" span and wrap to a
+      // new row when they don't fit the remaining space — the exact behavior
+      // the MUI flex GridItem row couldn't reproduce reliably.
+      <Box className={classes.widgetFlowGrid}>
+        {widgets.map((widget) => {
+          // "Total:" only shows alongside a real chart body — a card that
+          // falls back to "No data to display" (no viz picked / empty config)
+          // has no total, matching the reference.
+          const family = vizFamily(widget.config);
+          const span = widgetColSpan(widget.config.size) * 3; // 12-col grid
+          return (
+            <Box key={widget.id} sx={{ gridColumn: `span ${span} / auto` }}>
+              <WidgetCard
+                title={widget.title}
+                total={family && widget.config.showTotals ? widgetDemo(widget).total : undefined}
+                onEdit={() => handleEditWidget(widget.id)}
+                onMove={() => handleMoveWidget(widget.id)}
+                onRemove={() => handleRemoveWidget(widget.id)}
+              >
+                <DynamicWidgetBody widget={widget} />
+              </WidgetCard>
+            </Box>
+          );
+        })}
+      </Box>
     );
 
   return (
@@ -940,6 +1066,15 @@ const Dashboard = () => {
         onClose={() => setWidgetDialogOpen(false)}
         onSave={handleSaveWidget}
         widgets={widgets}
+        initialConfig={editingWidget?.config}
+      />
+
+      <MoveWidgetDialog
+        open={moveDialogOpen}
+        onClose={() => setMoveDialogOpen(false)}
+        widget={moveWidget}
+        pages={allPages}
+        onMove={handleConfirmMove}
       />
 
       {/* “+ Add Widget” + 3-dot page-actions strip, rendered directly below
@@ -957,7 +1092,7 @@ const Dashboard = () => {
               '&:hover': { bgcolor: '#2563eb' },
               borderRadius: '6px',
             }}
-            onClick={() => setWidgetDialogOpen(true)}
+            onClick={handleNewWidget}
           >
             Add Widget
           </DSButton>

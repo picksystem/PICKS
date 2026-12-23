@@ -141,6 +141,17 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     marginBottom: theme.spacing(3),
   },
 
+  // Saved-widgets flow grid: a 12-column CSS grid so cards pack left-to-right
+  // by their "Size" span (1 of 4 → span 3, 2 of 4 → span 6, …) and any card
+  // that doesn't fit the remaining space wraps to the next row — unlike the
+  // MUI flex GridItem row, where a width + gap mismatch made cards stack.
+  widgetFlowGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(12, minmax(0, 1fr))',
+    gap: theme.spacing(3),
+    marginBottom: theme.spacing(3),
+  },
+
   widgetCard: {
     backgroundColor: '#ffffff',
     border: '1px solid #e5e7eb',

@@ -452,6 +452,90 @@ const createNewLine = (): TimesheetLine => {
   };
 };
 
+/* ── Refresh-safe local draft ────────────────────────────────────
+   Everything unsaved on this page is written to localStorage on every
+   change so a refresh never loses the work:
+
+   • per USER + WEEK — the unsaved data: the whole lines table (including
+     "New line" scratch rows and their hours/notes), plus the week-level
+     advanced notes. Dropped the moment the week is persisted to the API
+     (Save / Submit / Withdraw), which puts the server's copy back in
+     charge as the source of truth.
+   • per USER — the two view toggles ("Show detailed totals" /
+     "Show comments"); they follow the user across every week and
+     survive refreshes too. */
+export interface TimesheetDraft {
+  weekStart: string;
+  lines: TimesheetLine[];
+  weekExternalNote: string;
+  weekInternalNote: string;
+}
+
+export interface TimesheetToggles {
+  showDetailedTotals: boolean;
+  showComments: boolean;
+}
+
+const timesheetDraftKey = (userId: string, weekStart: string) =>
+  `timesheet-draft-${userId}-${weekStart}`;
+const timesheetTogglesKey = (userId: string) => `timesheet-toggles-${userId}`;
+
+const loadTimesheetDraft = (userId: string, weekStart: string): TimesheetDraft | null => {
+  try {
+    const raw = window.localStorage.getItem(timesheetDraftKey(userId, weekStart));
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<TimesheetDraft>;
+    if (!d || d.weekStart !== weekStart || !Array.isArray(d.lines)) return null;
+    return {
+      weekStart,
+      lines: d.lines.map((l) => ({ ...l, dayValues: { ...(l.dayValues ?? {}) } })),
+      weekExternalNote: d.weekExternalNote ?? '',
+      weekInternalNote: d.weekInternalNote ?? '',
+    };
+  } catch {
+    return null; // missing / corrupted / storage unavailable — fall back to the API
+  }
+};
+
+const writeTimesheetDraft = (userId: string, draft: TimesheetDraft) => {
+  try {
+    window.localStorage.setItem(timesheetDraftKey(userId, draft.weekStart), JSON.stringify(draft));
+  } catch {
+    /* storage full or unavailable — the in-memory table still works */
+  }
+};
+
+const clearTimesheetDraft = (userId: string, weekStart: string) => {
+  try {
+    window.localStorage.removeItem(timesheetDraftKey(userId, weekStart));
+  } catch {
+    /* ignore */
+  }
+};
+
+const loadTimesheetToggles = (userId: string): TimesheetToggles | null => {
+  try {
+    const raw = window.localStorage.getItem(timesheetTogglesKey(userId));
+    if (!raw) return null;
+    const t = JSON.parse(raw) as Partial<TimesheetToggles>;
+    /* Toggles keep their component defaults when the stored copy predates them */
+    return {
+      showDetailedTotals: t.showDetailedTotals !== false,
+      showComments: t.showComments === true,
+    };
+  } catch {
+    return null;
+  }
+};
+
+const writeTimesheetToggles = (userId: string, toggles: TimesheetToggles) => {
+  try {
+    window.localStorage.setItem(timesheetTogglesKey(userId), JSON.stringify(toggles));
+  } catch {
+    /* storage unavailable — the toggles still work for this session */
+  }
+};
+
 /* ── Note dialog: mirrors the ConfigFormDialog look of the "Add Approved
    Estimate" dialog — same APPROVED_ESTIMATES_ACCENT header gradient, icon
    tile, Cancel/Save actions and md width. Icon & subtitle still differ
@@ -569,45 +653,211 @@ const AdvancedNotesDialog = ({
   );
 };
 
-/* ── Day comment dialog: that weekday's external + internal comments for one
-   line, opened from the per-day comment icons in the day columns. Saved values
-   live on the line's dayExternalNotes / dayInternalNotes maps and persist via
-   the timesheet save/submit endpoints (the backend already stores them). */
+/* ── Day comment dialog: one weekday's SINGLE comment (external OR internal)
+   for one line, opened from the matching per-day comment icon in the day
+   columns — the filled bubble edits the day's external comment, the outlined
+   bubble its internal one. The value lives on the line's dayExternalNotes /
+   dayInternalNotes map and persists via the timesheet save/submit endpoints
+   (the backend already stores them). */
 const DayNoteDialog = ({
   dayKey,
-  externalNote,
-  internalNote,
+  kind,
+  value,
   onClose,
   onSave,
 }: {
   dayKey: string;
-  externalNote: string;
-  internalNote: string;
+  kind: NoteKind;
+  value: string;
   onClose: () => void;
-  onSave: (external: string, internal: string) => void;
+  onSave: (value: string) => void;
 }) => {
-  const [extDraft, setExtDraft] = useState(externalNote);
-  const [intDraft, setIntDraft] = useState(internalNote);
+  const [draft, setDraft] = useState(value);
+  const cfg = NOTE_TYPE_CONFIG[kind];
   const dayLabel = DAY_SHORT[dayKey] ?? dayKey;
 
   return (
     <ConfigFormDialog
       open
       onClose={onClose}
-      onSubmit={() => onSave(extDraft, intDraft)}
+      onSubmit={() => onSave(draft)}
       isEdit
-      icon={<StickyNote2Icon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      icon={
+        kind === 'external' ? (
+          <PublicIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+        ) : (
+          <LockIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+        )
+      }
       accent={APPROVED_ESTIMATES_ACCENT}
-      title={`${dayLabel} comments`}
-      subtitle='Daily external and internal comments for this weekday.'
+      title={`${dayLabel} ${cfg.editorTitle.toLowerCase()}`}
+      subtitle={cfg.dialogSubtitle}
       submitLabel='Save'
       maxWidth='md'
     >
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-        <NoteField kind='external' value={extDraft} onChange={setExtDraft} />
-        <NoteField kind='internal' value={intDraft} onChange={setIntDraft} />
-      </Box>
+      <NoteField kind={kind} value={draft} onChange={setDraft} />
     </ConfigFormDialog>
+  );
+};
+
+/* ── Comments cards: rendered after the timesheet table ("lines section")
+   when "Show comments" is on, so every saved comment is readable in one
+   place. One card per comment type — Internal (amber, left) and External
+   (blue, right) — using the same card style as the table above. Each card
+   reads out that type's three comment scopes, top to bottom:
+   1. Weekly comment   – the line's External / Internal Note column text
+   2. Daily comments   – the day-column comments as "DD/MM/YYYY – text"
+   3. Whole-week       – the "Use advanced notes" week-level comment */
+const CommentsCards = ({
+  weekStart,
+  week,
+  lines,
+  weekExternalNote,
+  weekInternalNote,
+  classes,
+}: {
+  weekStart: string;
+  week: DayEntry[];
+  lines: TimesheetLine[];
+  weekExternalNote: string;
+  weekInternalNote: string;
+  classes: Record<string, string>;
+}) => {
+  /* Day-column offsets in days from the API Monday (Sat → Fri band; the
+     Sat/Sun columns belong to the previous API week). */
+  const DAY_OFFSET: Record<string, number> = {
+    sat: -2,
+    sun: -1,
+    mon: 0,
+    tue: 1,
+    wed: 2,
+    thu: 3,
+    fri: 4,
+  };
+  const dateLabel = (dayKey: string): string => {
+    const [dd, mm, yy] = addDaysIso(weekStart, DAY_OFFSET[dayKey] ?? 0).split('-').reverse();
+    return `${dd}/${mm}/${yy}`;
+  };
+
+  /* One card for a comment kind. Empty sections show a quiet placeholder so
+     the reader always sees what each section is for. */
+  const card = (kind: NoteKind): React.ReactNode => {
+    const cfg = NOTE_TYPE_CONFIG[kind];
+    const weekly = lines
+      .map((l) => ({
+        name: l.client.trim() || l.task.trim() || 'This line',
+        text: kind === 'external' ? l.externalNote : l.internalNote,
+      }))
+      .filter((e) => e.text.trim().length > 0);
+    const daily = lines
+      .flatMap((line) =>
+        week.map((d) => {
+          const text =
+            kind === 'external'
+              ? line.dayExternalNotes?.[d.key] ?? ''
+              : line.dayInternalNotes?.[d.key] ?? '';
+          return text.trim() ? { label: dateLabel(d.key), text } : null;
+        }),
+      )
+      .filter((e): e is { label: string; text: string } => e !== null);
+    const wholeWeek = (kind === 'external' ? weekExternalNote : weekInternalNote).trim();
+
+    const section = (
+      title: string,
+      content: React.ReactNode,
+      empty: string,
+    ): React.ReactNode => (
+      <Box sx={{ mt: 1.5 }}>
+        <Typography
+          variant='caption'
+          sx={{ fontWeight: 700, color: 'text.secondary', letterSpacing: '0.03em' }}
+        >
+          {title}
+        </Typography>
+        {content ? (
+          <Box sx={{ mt: 0.5 }}>{content}</Box>
+        ) : (
+          <Typography variant='body2' color='text.secondary' sx={{ mt: 0.5 }}>
+            {empty}
+          </Typography>
+        )}
+      </Box>
+    );
+
+    return (
+      <Box className={classes.linesSection} sx={{ flex: 1, minWidth: 260 }}>
+        {/* Header: coloured icon tile + title, matching the KPI cards. */}
+        <Stack direction='row' spacing={1} alignItems='center'>
+          <Box
+            sx={{
+              display: 'inline-flex',
+              p: 0.75,
+              borderRadius: 1.5,
+              backgroundColor: `${cfg.color}14`,
+              border: `1px solid ${cfg.color}33`,
+            }}
+          >
+            {kind === 'external' ? (
+              <PublicIcon sx={{ fontSize: '1.1rem', color: cfg.color }} />
+            ) : (
+              <LockIcon sx={{ fontSize: '1.1rem', color: cfg.color }} />
+            )}
+          </Box>
+          <Typography variant='subtitle2' sx={{ fontWeight: 700, color: cfg.color }}>
+            {kind === 'external' ? 'External Comments' : 'Internal Comments'}
+          </Typography>
+        </Stack>
+
+        {section(
+          'WEEKLY COMMENT',
+          weekly.length ? (
+            <Stack spacing={0.25}>
+              {weekly.map((e, i) => (
+                <Typography key={i} variant='body2'>
+                  <Box component='span' sx={{ fontWeight: 600 }}>
+                    {e.name}
+                  </Box>{' '}
+                  – {notePreviewText(e.text, 100)}
+                </Typography>
+              ))}
+            </Stack>
+          ) : null,
+          'No weekly comment added yet.',
+        )}
+
+        {section(
+          'DAILY COMMENTS',
+          daily.length ? (
+            <Stack spacing={0.25}>
+              {daily.map((e, i) => (
+                <Typography key={i} variant='body2'>
+                  <Box component='span' sx={{ fontWeight: 600 }}>
+                    {e.label}
+                  </Box>{' '}
+                  – {notePreviewText(e.text, 100)}
+                </Typography>
+              ))}
+            </Stack>
+          ) : null,
+          'No daily comments added yet.',
+        )}
+
+        {section(
+          'WHOLE-WEEK COMMENT',
+          wholeWeek ? (
+            <Typography variant='body2'>{notePreviewText(wholeWeek, 160)}</Typography>
+          ) : null,
+          'No whole-week comment added yet.',
+        )}
+      </Box>
+    );
+  };
+
+  return (
+    <Box className={classes.statCardsRow} sx={{ mb: 0, mt: 2, pb: 2 }}>
+      {card('internal')}
+      {card('external')}
+    </Box>
   );
 };
 
@@ -1437,8 +1687,13 @@ const Timesheet = () => {
 
   /* start with a blank starter line — the page is never an empty table (see
      the "never-empty" effect below); the API's lines are seeded on top of it
-     once the week's sheet arrives. */
-  const [lines, setLines] = useState<TimesheetLine[]>(() => [createNewLine()]);
+     once the week's sheet arrives. If this user left an unsaved draft for the
+     displayed week (New line rows, hour edits, comments), it wins over the
+     starter so a refresh restores the work exactly as it was left. */
+  const [lines, setLines] = useState<TimesheetLine[]>(() => {
+    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    return d && d.lines.length > 0 ? d.lines : [createNewLine()];
+  });
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   /* Pending line deletion awaiting the confirmation dialog: the label is
      shown in the dialog body and the action runs only after "Delete" */
@@ -1447,11 +1702,18 @@ const Timesheet = () => {
     label: string;
     action: () => void;
   }>({ open: false, label: '', action: () => {} });
-  const [showDetailedTotals, setShowDetailedTotals] = useState(true);
+  const [showDetailedTotals, setShowDetailedTotals] = useState<boolean>(() => {
+    const t = user?.id != null ? loadTimesheetToggles(String(user.id)) : null;
+    return t ? t.showDetailedTotals : true;
+  });
   /* Show/hide the per-day comment icons (external blue + internal amber) that
      render under each day cell. Default off — they're an at-a-glance
-     indicator, like the detailed-totals rows. */
-  const [showComments, setShowComments] = useState(false);
+     indicator, like the detailed-totals rows. Persisted per user so a refresh
+     keeps the user's last view. */
+  const [showComments, setShowComments] = useState<boolean>(() => {
+    const t = user?.id != null ? loadTimesheetToggles(String(user.id)) : null;
+    return t ? t.showComments : false;
+  });
   const [selectedLineIds, setSelectedLineIds] = useState<Record<string, boolean>>({});
   /* Withdraw dialog: opened when the user clicks the "Withdraw" action on a
      submitted sheet — captures a reason comment before sending to the API. */
@@ -1496,19 +1758,61 @@ const Timesheet = () => {
   const pendingLeaveLines = useRef<TimesheetLine[]>([]);
   const lastSyncedWeekStart = useRef<string | null>(null);
   const expectReseed = useRef(false);
+  /* Which week the current `lines` state belongs to. After a week switch the
+     lines are still the previous week's until the reseed lands, and during
+     that window the draft write effect must not dump them into the NEW week's
+     key (which would corrupt that week's draft). */
+  const linesWeekRef = useRef(weekStart);
+  /* Set true just before a reseed writes the table, so the draft write effect
+     below skips the one immediate re-trigger caused by that setLines. */
+  const suppressDraftWrite = useRef(false);
   useEffect(() => {
     if (!sheet || isSheetFetching || sheet.weekStart !== weekStart) return;
     const alreadySynced = lastSyncedWeekStart.current === sheet.weekStart;
     lastSyncedWeekStart.current = sheet.weekStart;
-    if (alreadySynced && !expectReseed.current) return;
+    if (alreadySynced && !expectReseed.current) {
+      /* The week is already seeded from the sheet (e.g. `user` hydrated after
+         the first seed) — but a draft is newer than the sheet, so apply it
+         now instead of leaving the server's rows on screen. */
+      const uid = user?.id != null ? String(user.id) : null;
+      if (!uid) return;
+      const late = loadTimesheetDraft(uid, weekStart);
+      if (!late) return;
+      suppressDraftWrite.current = true;
+      linesWeekRef.current = weekStart;
+      setLines([...late.lines, ...pendingLeaveLines.current]);
+      pendingLeaveLines.current = [];
+      setSelectedLineIds({});
+      setWeekExternalNote(late.weekExternalNote);
+      setWeekInternalNote(late.weekInternalNote);
+      return;
+    }
     expectReseed.current = false;
     /* Carried-over leave rows land on the freshly seeded week's table. */
-    setLines([...sheet.lines.map(toLocalLine), ...pendingLeaveLines.current]);
-    pendingLeaveLines.current = [];
-    setSelectedLineIds({});
-    setWeekExternalNote(sheet.externalNote ?? '');
-    setWeekInternalNote(sheet.internalNote ?? '');
-  }, [sheet, isSheetFetching, weekStart]);
+    const userId = user?.id != null ? String(user.id) : null;
+    /* An unsaved draft for this week (left over from a previous session, or a
+       "New line" the user added) wins over the server sheet — restoring it
+       is what makes a refresh keep the work. It stays on disk. When there is
+       no draft the server is the source of truth and any stale one is
+       cleared. */
+    const draft = userId ? loadTimesheetDraft(userId, weekStart) : null;
+    suppressDraftWrite.current = true;
+    linesWeekRef.current = weekStart;
+    if (draft) {
+      setLines([...draft.lines, ...pendingLeaveLines.current]);
+      pendingLeaveLines.current = [];
+      setSelectedLineIds({});
+      setWeekExternalNote(draft.weekExternalNote);
+      setWeekInternalNote(draft.weekInternalNote);
+    } else {
+      if (userId) clearTimesheetDraft(userId, weekStart);
+      setLines([...sheet.lines.map(toLocalLine), ...pendingLeaveLines.current]);
+      pendingLeaveLines.current = [];
+      setSelectedLineIds({});
+      setWeekExternalNote(sheet.externalNote ?? '');
+      setWeekInternalNote(sheet.internalNote ?? '');
+    }
+  }, [sheet, isSheetFetching, weekStart, user?.id]);
 
   /* The table is never empty: whenever it has zero rows (first load of an
      empty week, last line removed, or a week whose server sheet has no
@@ -1530,22 +1834,71 @@ const Timesheet = () => {
     draft: string;
   }>({ open: false, lineId: '', kind: 'external', draft: '' });
 
-  /* Per-day notes: the open day's (line, weekday) pair plus a draft for each
-     of that day's external + internal note. One dialog edits both at once —
-     the notes are stored per line per weekday, not per row. */
+  /* Per-day notes: the open day's (line, weekday, kind) — one dialog edits a
+     single day's comment of one kind only (external via the filled bubble,
+     internal via the outlined bubble). The notes are stored per line per
+     weekday in the dayExternalNotes / dayInternalNotes maps. */
   const [dayNoteDialog, setDayNoteDialog] = useState<{
     open: boolean;
     lineId: string;
     dayKey: string;
-  }>({ open: false, lineId: '', dayKey: '' });
+    kind: NoteKind;
+  }>({ open: false, lineId: '', dayKey: '', kind: 'external' });
 
   /* "Use advanced notes": week-level external + internal comments that apply
      to the entire timesheet of the selected week (not per line). The dialog
      is opened by the toolbar action; the saved values are shown in a compact
      strip under the toolbar and reused each time the dialog opens. */
   const [advancedNotesOpen, setAdvancedNotesOpen] = useState(false);
-  const [weekExternalNote, setWeekExternalNote] = useState('');
-  const [weekInternalNote, setWeekInternalNote] = useState('');
+  /* Week-level notes start from this week's draft (if any) so a refresh keeps
+     them; the reseed effect re-applies the source of truth once it lands. */
+  const [weekExternalNote, setWeekExternalNote] = useState<string>(() => {
+    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    return d ? d.weekExternalNote : '';
+  });
+  const [weekInternalNote, setWeekInternalNote] = useState<string>(() => {
+    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    return d ? d.weekInternalNote : '';
+  });
+
+  /* Persist the whole unsaved week — the complete lines table (including any
+     blank "New line" scratch rows and the hours / weekly + daily comments
+     typed into them) plus the week-level advanced notes — to localStorage on
+     every change. That is what a refresh restores, so nothing is lost until
+     the week is actually saved to the API. Two gates keep it safe:
+       • `linesWeekRef` — while a week switch is in flight the current rows
+         still belong to the previous week, so they must not be dumped into
+         the NEW week's key (which would corrupt that week's draft).
+       • `suppressDraftWrite` — the reseed effect rewrites the table when it
+         lands; that single immediate re-trigger is skipped so a fresh load
+         doesn't re-write the seed it just consumed.
+     A pristine week the user never touches stays server-driven (the reseed's
+     setLines is the only change and it is suppressed), so no draft is created
+     and the server's rows remain the source of truth. The draft is dropped in
+     handleSave / handleSubmit / confirmWithdraw once the week is persisted. */
+  useEffect(() => {
+    if (linesWeekRef.current !== weekStart) return; // stale lines — wait for the reseed
+    const userId = user?.id != null ? String(user.id) : null;
+    if (userId == null) return;
+    if (suppressDraftWrite.current) {
+      suppressDraftWrite.current = false;
+      return;
+    }
+    writeTimesheetDraft(userId, {
+      weekStart,
+      lines,
+      weekExternalNote,
+      weekInternalNote,
+    });
+  }, [user?.id, weekStart, lines, weekExternalNote, weekInternalNote]);
+
+  /* The two view toggles follow the user across every week and survive
+     refreshes (per-user, not per-week). */
+  useEffect(() => {
+    const userId = user?.id != null ? String(user.id) : null;
+    if (userId == null) return;
+    writeTimesheetToggles(userId, { showDetailedTotals, showComments });
+  }, [user?.id, showDetailedTotals, showComments]);
 
   /* "Edit" (toolbar) opens a selection dialog to target the affected line(s) */
   const [editSelectionOpen, setEditSelectionOpen] = useState(false);
@@ -1649,36 +2002,32 @@ const Timesheet = () => {
     closeNoteDialog();
   };
 
-  /* ── Per-day notes: open / save a single weekday's external + internal ── */
-  const openDayNoteDialog = (lineId: string, dayKey: string) => {
-    setDayNoteDialog({ open: true, lineId, dayKey });
+  /* ── Per-day notes: open / save one weekday's single comment (the kind the
+     icon stood for) ── */
+  const openDayNoteDialog = (lineId: string, dayKey: string, kind: NoteKind) => {
+    setDayNoteDialog({ open: true, lineId, dayKey, kind });
   };
 
   const closeDayNoteDialog = () => {
-    setDayNoteDialog((prev) => ({ ...prev, open: false, dayKey: '' }));
+    setDayNoteDialog((prev) => ({ ...prev, open: false, dayKey: '', kind: 'external' }));
   };
 
-  const saveDayNoteDialog = (
-    lineId: string,
-    dayKey: string,
-    external: string,
-    internal: string,
-  ) => {
+  const saveDayNoteDialog = (lineId: string, dayKey: string, kind: NoteKind, value: string) => {
     setLines((prev) =>
       prev.map((line) => {
         if (line.id !== lineId) return line;
-        const clean = (v: string) => (v.trim() ? v : undefined);
+        const clean = value.trim() ? value : undefined;
         const put = (rec: Record<string, string> | undefined, k: string, v?: string) => {
           const next = { ...(rec ?? {}) };
           if (v) next[k] = v;
           else delete next[k];
           return Object.keys(next).length ? next : undefined;
         };
-        return {
-          ...line,
-          dayExternalNotes: put(line.dayExternalNotes, dayKey, clean(external)),
-          dayInternalNotes: put(line.dayInternalNotes, dayKey, clean(internal)),
-        };
+        /* Only the kind the dialog edited is written; the other map is left
+           untouched. */
+        return kind === 'external'
+          ? { ...line, dayExternalNotes: put(line.dayExternalNotes, dayKey, clean) }
+          : { ...line, dayInternalNotes: put(line.dayInternalNotes, dayKey, clean) };
       }),
     );
     closeDayNoteDialog();
@@ -2039,7 +2388,12 @@ const Timesheet = () => {
     expectReseed.current = true;
     saveTimesheet(payload)
       .unwrap()
-      .then(() => notify.success('Timesheet saved as draft'))
+      .then(() => {
+        /* Server now owns this week — drop the local draft so the reseed
+           applies the server's copy as the source of truth. */
+        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
+        notify.success('Timesheet saved as draft');
+      })
       .catch(() => notify.error('Timesheet could not be saved'));
   };
 
@@ -2065,7 +2419,11 @@ const Timesheet = () => {
     saveTimesheet(payload)
       .unwrap()
       .then(() => submitTimesheet({ weekStart }).unwrap())
-      .then(() => notify.success('Timesheet submitted for approval'))
+      .then(() => {
+        /* Server now owns this week — drop the local draft (as Save does). */
+        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
+        notify.success('Timesheet submitted for approval');
+      })
       .catch(() => notify.error('Timesheet could not be submitted'));
   };
 
@@ -2084,6 +2442,9 @@ const Timesheet = () => {
     withdrawTimesheet({ weekStart, reason: withdrawComment.trim() })
       .unwrap()
       .then(() => {
+        /* The sheet is back to the server's open state — drop any local draft
+           so the next reseed seeds from the server, not stale edits. */
+        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
         notify.success('Timesheet withdrawn — you can now edit it');
         setWithdrawOpen(false);
         setWithdrawComment('');
@@ -2840,17 +3201,12 @@ const Timesheet = () => {
                               {week.map((d) => (
                                 <TableCell key={d.key} className={classes.dayColumn}>
                                   <Box className={classes.dayComments}>
-                                    {/* One pair of icons per weekday: the filled
-                                        bubble = that day's external comment, the
-                                        outlined bubble = its internal comment.
-                                        Both open the day's comment editor. */}
-                                    <Tooltip
-                                      title={
-                                        isLocked
-                                          ? 'View daily comments'
-                                          : 'Edit daily external + internal comments'
-                                      }
-                                    >
+                                    {/* One icon per comment type for this
+                                        weekday: the filled bubble edits the
+                                        day's EXTERNAL comment, the outlined
+                                        bubble its INTERNAL one — each opens
+                                        its own single-field editor. */}
+                                    <Tooltip title={NOTE_TYPE_CONFIG.external.tooltipText}>
                                       <ChatBubbleIcon
                                         sx={{
                                           fontSize: '0.9rem',
@@ -2858,17 +3214,12 @@ const Timesheet = () => {
                                           cursor: isLocked ? 'default' : 'pointer',
                                         }}
                                         onClick={() =>
-                                          !isLocked && openDayNoteDialog(line.id, d.key)
+                                          !isLocked &&
+                                          openDayNoteDialog(line.id, d.key, 'external')
                                         }
                                       />
                                     </Tooltip>
-                                    <Tooltip
-                                      title={
-                                        isLocked
-                                          ? 'View daily comments'
-                                          : 'Edit daily external + internal comments'
-                                      }
-                                    >
+                                    <Tooltip title={NOTE_TYPE_CONFIG.internal.tooltipText}>
                                       <ChatBubbleOutlineIcon
                                         sx={{
                                           fontSize: '0.9rem',
@@ -2876,7 +3227,8 @@ const Timesheet = () => {
                                           cursor: isLocked ? 'default' : 'pointer',
                                         }}
                                         onClick={() =>
-                                          !isLocked && openDayNoteDialog(line.id, d.key)
+                                          !isLocked &&
+                                          openDayNoteDialog(line.id, d.key, 'internal')
                                         }
                                       />
                                     </Tooltip>
@@ -3015,6 +3367,20 @@ const Timesheet = () => {
               ))}
             </Box>
           </Box>
+
+          {/* Comments read-out: after the lines section — two cards (internal
+              left, external right) showing every saved comment. Desktop
+              grid only, and only when "Show comments" is on. */}
+          {!showCards && showComments && (
+            <CommentsCards
+              weekStart={weekStart}
+              week={week}
+              lines={lines}
+              weekExternalNote={weekExternalNote}
+              weekInternalNote={weekInternalNote}
+              classes={classes}
+            />
+          )}
         </>
       ) : activeTab === 1 ? (
         /* ── Personal Leaves tab — full LeaveDashboard without its header ── */
@@ -3246,13 +3612,18 @@ const Timesheet = () => {
           const dl = lines.find((l) => l.id === dayNoteDialog.lineId);
           if (!dl) return null;
           const day = dayNoteDialog.dayKey;
+          const kind = dayNoteDialog.kind;
+          const value =
+            kind === 'external'
+              ? (dl.dayExternalNotes?.[day] ?? '')
+              : (dl.dayInternalNotes?.[day] ?? '');
           return (
             <DayNoteDialog
               dayKey={day}
-              externalNote={dl.dayExternalNotes?.[day] ?? ''}
-              internalNote={dl.dayInternalNotes?.[day] ?? ''}
+              kind={kind}
+              value={value}
               onClose={closeDayNoteDialog}
-              onSave={(ext, int) => saveDayNoteDialog(dayNoteDialog.lineId, day, ext, int)}
+              onSave={(v) => saveDayNoteDialog(dayNoteDialog.lineId, day, kind, v)}
             />
           );
         })()}

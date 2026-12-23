@@ -218,6 +218,13 @@ interface WidgetSettingsDialogProps {
   onSave: (config: IWidgetConfig) => void;
   /** Existing dashboard widgets (for "Start with a copy of…"). */
   widgets?: IDashboardWidget[];
+  /**
+   * When present the dialog opens in "edit widget" mode: pre-filled with this
+   * config and skipped straight to the step-2 settings form (the card's
+   * 3-dot → Edit item). `onSave` is the same callback — the parent decides
+   * create-vs-update.
+   */
+  initialConfig?: IWidgetConfig;
 }
 
 /**
@@ -239,6 +246,7 @@ export const WidgetSettingsDialog = ({
   onClose,
   onSave,
   widgets = [],
+  initialConfig,
 }: WidgetSettingsDialogProps) => {
   const { classes } = useStyles();
   const reqError = useFieldError();
@@ -252,13 +260,15 @@ export const WidgetSettingsDialog = ({
 
   React.useEffect(() => {
     if (open) {
-      setStep(1);
-      setConfig(DEFAULT_WIDGET_CONFIG);
+      // Edit mode: open pre-filled with the widget's config, on the settings
+      // step. New-widget mode: a blank config on step 1.
+      setStep(initialConfig ? 2 : 1);
+      setConfig(initialConfig ? { ...DEFAULT_WIDGET_CONFIG, ...initialConfig } : DEFAULT_WIDGET_CONFIG);
       setNameTouched(false);
       setReportOnTouched(false);
       setLibraryPreset('');
     }
-  }, [open]);
+  }, [open, initialConfig]);
 
   const patch = React.useCallback((p: Partial<IWidgetConfig>) => {
     setConfig((c) => ({ ...c, ...p }));
@@ -459,7 +469,10 @@ export const WidgetSettingsDialog = ({
         isEdit={false}
         icon={<SettingsIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
         accent='#2563eb'
-        title='Add Widget'
+        title='Widget'
+        // The shell auto-prefixes ("Add " + title) — newTitle pins the exact
+        // header text so it reads "Add Widget", not "Add Add Widget".
+        newTitle='Add Widget'
         subtitle='Start with a new widget, copy an existing one, or pick a preset'
         hideActions
         maxWidth='md'
@@ -563,11 +576,17 @@ export const WidgetSettingsDialog = ({
       open={open}
       onClose={onClose}
       onSubmit={handleFinish}
-      isEdit={false}
+      // The shell prefixes titles ("Add " / "Edit " + title) unless the exact
+      // text is pinned via newTitle/editTitle. Editing opens the settings step
+      // with "Edit Widget"; a fresh settings-only open (library/show-me flow)
+      // keeps "Widget Settings".
+      isEdit={Boolean(initialConfig)}
       icon={<SettingsIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
       accent='#2563eb'
-      title='Widget Settings'
-      subtitle='Configure the new dashboard widget'
+      title='Widget'
+      newTitle='Widget Settings'
+      editTitle='Edit Widget'
+      subtitle={initialConfig ? 'Update the dashboard widget' : 'Configure the new dashboard widget'}
       hideActions
       maxWidth='md'
       headerActions={closeAction}
