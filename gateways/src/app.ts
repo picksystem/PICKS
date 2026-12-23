@@ -18,6 +18,7 @@ import authRoutes from '../api/auth/Auth.routes';
 import userRoutes from '../api/user/routes';
 import consultantRoutes from '../api/consultant/routes';
 import { buildAdminRouter } from '../api/admin/routes';
+import { mountDocs } from '../api/docs/docs';
 import { ADMIN_PATHS, USER_PATHS, CONSULTANT_PATHS } from '@serviceops/constants';
 
 type AppDeps = {
@@ -147,6 +148,19 @@ export function createApp({ ticketRouter }: AppDeps = {}): express.Application {
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Swagger UI (dev only, or opt-in via ENABLE_DOCS=true in production).
+  // Served same-origin so the httpOnly session cookie is carried automatically.
+  // The spec is built from the live router stacks, so it includes the
+  // dynamically-constructed /api/admin/tickets subtree.
+  if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_DOCS === 'true') {
+    mountDocs(app, [
+      { mount: '/api/auth', router: authRoutes },
+      { mount: `/api/${ADMIN_PATHS.ADMIN}`, router: adminRouter, requiresAuth: true },
+      { mount: `/api/${USER_PATHS.USER}`, router: userRoutes, requiresAuth: true },
+      { mount: `/api/${CONSULTANT_PATHS.CONSULTANT}`, router: consultantRoutes, requiresAuth: true },
+    ]);
+  }
 
   // Handles unknown routes (404 errors)
   app.use(notFoundHandler);
