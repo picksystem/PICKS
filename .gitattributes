@@ -1,0 +1,6 @@
+# Force LF for files that run on the Linux deploy server — CRLF line endings
+# would break their shebangs / make docker-compose reject the config.
+*.sh text eol=lf
+docker/compose.deploy.yml text eol=lf
+docker/api-entrypoint.sh text eol=lf
+docker/deploy.sh text eol=lf
