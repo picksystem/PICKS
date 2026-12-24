@@ -15,9 +15,15 @@
 #                Prisma migrations run in the api container's entrypoint.
 #
 # The first four stages run on push / pull_request to main|staging and always.
-# deploy runs ONLY from the manual "Run workflow" (workflow_dispatch) with the
-# Deploy toggle on, and is gated on a successful CI run. production pauses for
-# approval if you configure a `production` GitHub environment with reviewers.
+# Deploy behavior:
+#   - push to main  → auto deploys STAGING (skipped on pull_request events).
+#   - "Run workflow" (workflow_dispatch) → choose the env manually.
+#     `production` pauses for approval via the `production` GitHub
+#     environment — create it in Settings → Environments and add reviewers.
+#
+# Image transport: the api image is built on the runner and pushed to ghcr.io
+# using the built-in GITHUB_TOKEN (this workflow sets `permissions.packages:
+# write`). No registry account or extra secrets needed for the push side.
 #
 # Runner requirements
 #   - GitHub-hosted `ubuntu-latest` (has Docker + BuildKit). No custom labels.
@@ -27,33 +33,36 @@
 #   - Variables (non-secret)   vars:
 #       DEPLOY_SSH_USER    deploy user on the target host (e.g. deploy)
 #       DEPLOY_SSH_HOST    target host (e.g. serviceops.tech)
-#       DOCKER_REGISTRY    optional, e.g. ghcr.io/picksystem
-#                          empty = tarball transport (no registry needed)
 #   - Secrets
 #       DEPLOY_SSH_KEY     SSH private key for the deploy server (PEM)
-#       REGISTRY_USER / REGISTRY_PASS
-#                          registry credentials — only used when DOCKER_REGISTRY
-#                          is set. For ghcr.io you can instead push with the
-#                          built-in GITHUB_TOKEN (add `permissions.packages: write`).
 #
 # Server-side prerequisites (done once on the host, not in this file)
 #   - `docker/compose.deploy.yml`, `docker/deploy.sh` live in the repo and are
 #     copied to /opt/picks by the deploy step.
 #   - a `.env` file in /opt/picks (chmod 600, NOT committed) with at least
 #     DATABASE_URL, SESSION_SECRET, SMTP_* — see .env.example in the repo.
+#   - a `.ghcr-token` file in /opt/picks (chmod 600): a fine-grained PAT with
+#     read-only Packages access to this repo, so the server can pull ghcr
+#     images. deploy.sh runs `docker login ghcr.io` with it automatically.
+#     It is deliberately kept out of `.env` because compose mounts `.env` into
+#     the api container — the registry credential should not ride along in the
+#     app's environment.
 # ============================================================================
 
 name: Backend CI/CD
 
 on:
+  # Push to main → CI + auto deploy of STAGING (see the deploy job's `if`).
   push:
     branches: [main, staging]
+  # PRs → CI only; they never deploy.
   pull_request:
     branches: [main, staging]
+  # Manual "Run workflow": the inputs below only matter here.
   workflow_dispatch:
     inputs:
       deploy:
-        description: 'Run the Deploy stage (keep off for PR / verification runs)'
+        description: 'Run the Deploy stage (keep off for verification runs; main pushes auto-deploy staging regardless)'
         type: choice
         options: ['false', 'true']
         default: 'false'
@@ -65,6 +74,8 @@ on:
 
 permissions:
   contents: read
+  # Push the api image to ghcr.io with the built-in GITHUB_TOKEN.
+  packages: write
 
 jobs:
   # =============================================================================
@@ -132,38 +143,41 @@ jobs:
           npm audit --audit-level=high || echo ">> npm audit reported issues (non-blocking)"
 
   # =============================================================================
-  # Deploy  (manual only, gated on CI success, production gated on environment)
+  # Deploy
+  #   - push to main            → staging, no approval
+  #   - "Run workflow" dispatch  → chosen env; production gates on the
+  #                                 `production` GitHub environment approval
   # =============================================================================
   deploy:
-    name: Deploy (${{ inputs.deploy_env || 'manual' }})
+    name: Deploy (${{ github.event_name == 'workflow_dispatch' ? inputs.deploy_env : 'staging' }})
     needs: ci
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy == 'true'
+    if: >
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy == 'true')
     runs-on: ubuntu-latest
-    environment: ${{ inputs.deploy_env == 'production' && 'production' || 'staging' }}
+    # Staging runs free; production pauses for approval once a `production`
+    # environment with reviewers exists (Settings → Environments).
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_env == 'production' ? 'production' : 'staging' }}
     concurrency:
-      # Never run two deploys to the same host at once.
-      group: deploy-${{ inputs.deploy_env }}
+      # Never run two staging deploys at once (main push + manual share the
+      # group; production is isolated).
+      group: deploy-${{ github.event_name == 'workflow_dispatch' ? inputs.deploy_env : 'staging' }}
       cancel-in-progress: false
     env:
       DEPLOY_USER: ${{ vars.DEPLOY_SSH_USER }}
       DEPLOY_HOST: ${{ vars.DEPLOY_SSH_HOST }}
       SERVER_PATH: /opt/picks
-      DOCKER_REGISTRY: ${{ vars.DOCKER_REGISTRY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Compute image tag
+      - name: Compute image reference (ghcr.io)
         run: |
           set -eu
-          # Registry-qualified when DOCKER_REGISTRY is set, bare otherwise.
-          if [ -n "$DOCKER_REGISTRY" ]; then
-            IMG="$DOCKER_REGISTRY/picks-api"
-          else
-            IMG="picks-api"
-          fi
-          IMG="${IMG}:${GITHUB_REF_NAME}-${GITHUB_SHA}"
-          echo "API_IMAGE=$IMG" >> "$GITHUB_ENV"
+          # ghcr image names must be lowercase; the runner env gives the
+          # owner as-is, so normalize. Tag = commit SHA (what CI just verified).
+          REPO_OWNER="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "API_IMAGE=ghcr.io/${REPO_OWNER}/picks-api:${GITHUB_SHA}" >> "$GITHUB_ENV"
 
       - name: Configure SSH (key + host)
         run: |
@@ -190,35 +204,20 @@ jobs:
           ssh ${DEPLOY_HOST} "mkdir -p ${SERVER_PATH}"
           scp docker/compose.deploy.yml docker/deploy.sh ${DEPLOY_HOST}:${SERVER_PATH}/
 
-      # Transport A — registry: push, tell the server to pull.
-      - name: Push image to registry
-        if: vars.DOCKER_REGISTRY != ''
+      # Transport — ghcr.io: push with the built-in GITHUB_TOKEN; the server
+      # pulls it (deploy.sh logs in with the .ghcr-token in /opt/picks).
+      - name: Push image to ghcr (GITHUB_TOKEN)
         run: |
           set -eu
-          echo "${{ secrets.REGISTRY_PASS }}" | docker login "$DOCKER_REGISTRY" \
-            --username "${{ secrets.REGISTRY_USER }}" --password-stdin
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_REPOSITORY_OWNER" --password-stdin
           docker push "${API_IMAGE}"
-
-      # Transport B — no registry: bundle the image as a tarball over SSH.
-      - name: Ship image as tarball (no registry)
-        if: vars.DOCKER_REGISTRY == ''
-        run: |
-          set -eu
-          docker save "${API_IMAGE}" -o /tmp/picks-images.tar
-          scp /tmp/picks-images.tar ${DEPLOY_HOST}:${SERVER_PATH}/picks-images.tar
 
       - name: Bring up stack on server
         run: |
           set -eu
-          if [ -n "$DOCKER_REGISTRY" ]; then
-            # Image already pushed; deploy.sh pulls it.
-            ssh ${DEPLOY_HOST} "cd ${SERVER_PATH} && API_IMAGE=${API_IMAGE} ./deploy.sh"
-          else
-            # Load the tarball into docker first, then bring up.
-            ssh ${DEPLOY_HOST} "cd ${SERVER_PATH} && docker load -i picks-images.tar && API_IMAGE=${API_IMAGE} ./deploy.sh"
-          fi
+          ssh ${DEPLOY_HOST} "cd ${SERVER_PATH} && API_IMAGE=${API_IMAGE} ./deploy.sh"
 
       - name: Deploy report
         run: |
-          echo ">> Deploy complete: ${DEPLOY_HOST} / ${SERVER_PATH} (env: ${{ inputs.deploy_env }}, image: ${API_IMAGE})"
+          echo ">> Deploy complete: ${DEPLOY_HOST} / ${SERVER_PATH} (env: ${{ github.event_name == 'workflow_dispatch' ? inputs.deploy_env : 'staging' }}, image: ${API_IMAGE})"
           echo ">> Frontend is unchanged (ships on Vercel via its Git integration)."

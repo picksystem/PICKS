@@ -2,13 +2,17 @@
 # ============================================================================
 # Server-side deploy script (runs ON the target host, in /opt/picks)
 #
-# Invoked by the Jenkinsfile's Deploy stage:
-#   API_IMAGE=... ./deploy.sh            (registry mode: image is pulled)
-#   docker load -i picks-images.tar && API_IMAGE=... ./deploy.sh
-#                                         (tarball mode: image is loaded)
+# Invoked by the GitHub Actions pipeline (.github/workflows/pipeline.yml)
+# deploy stage:
+#   API_IMAGE=ghcr.io/<owner>/picks-api:<sha> ./deploy.sh
+#
+# The api image is built on the runner and pushed to ghcr.io with the
+# built-in GITHUB_TOKEN; this host PULLS it. The pull needs a ghcr credential
+# in the host's ~/.docker/config.json — a fine-grained PAT with read-only
+# package access for this repo (see GCR_TOKEN below).
 #
 # Required env vars:
-#   API_IMAGE   fully-qualified tag to run (set by the pipeline)
+#   API_IMAGE   fully-qualified ghcr image tag to run (set by the pipeline)
 #
 # Optional:
 #   API_PORT    host port for the api (default 3001). Only meaningful if the
@@ -19,15 +23,35 @@
 #   - docker compose v2
 #   - a .env file in this directory (chmod 600) with DATABASE_URL,
 #     SESSION_SECRET, CORS_ORIGIN, SMTP_* — see .env.example in the repo.
+#   - for ghcr.io images: a .ghcr-token file in this directory (chmod 600)
+#     holding a fine-grained PAT with read-only Packages access to this repo.
+#     deploy.sh `docker login ghcr.io` with it before pulling. (Kept separate
+#     from .env because .env is mounted into the api container — the registry
+#     credential should not ride along in the app's environment.)
 # ============================================================================
 set -eu
 
 [ -f .env ] || { echo "!! No .env in $(pwd) — create it (see .env.example in the repo) and chmod 600"; exit 1; }
 [ -n "${API_IMAGE:-}" ] || { echo "!! Set API_IMAGE (the pipeline does this for you)"; exit 1; }
 
-# Pull when a registry was used (no-op for locally-loaded tarball images).
+# Pull a registry-qualified image. ghcr images need a token first.
 case "$API_IMAGE" in
-    */*) docker pull "$API_IMAGE" || true ;;
+    ghcr.io/*)
+        if [ ! -f .ghcr-token ]; then
+            echo "!! Pulling a ghcr.io image but no .ghcr-token in $(pwd) — create it (chmod 600)"
+            exit 1
+        fi
+        printf '%s' "$(cat .ghcr-token)" | docker login ghcr.io -u "token" --password-stdin
+        docker pull "$API_IMAGE"
+        ;;
+    */*)
+        # Any other registry-qualified image (no ghcr login needed here).
+        docker pull "$API_IMAGE" || true
+        ;;
+    *)
+        # Locally-loaded image (no registry) — skip the pull.
+        echo "==> Using locally-available image $API_IMAGE"
+        ;;
 esac
 
 API_IMAGE="$API_IMAGE" \
