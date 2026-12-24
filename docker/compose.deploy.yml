@@ -1,0 +1,63 @@
+# ============================================================================
+# Server-side deploy stack for the BACKEND (lives on the host, NOT in the
+# container image). The frontend ships on Vercel via its Git integration —
+# it is intentionally not part of this stack.
+#
+#   docker compose -f compose.deploy.yml up -d
+#
+# - `api` runs the backend (tsx). Its entrypoint applies Prisma migrations
+#   before booting, so schema migrations ship *with* the image.
+# - TLS / CORS: point your Vercel-deployed app's API base URL at this host.
+#   CORS_ORIGIN in .env must list the Vercel origin(s).
+#
+# Image tag is set by deploy.sh (from the pipeline's BUILD_TAG) via the
+# API_IMAGE env var — this file stays tag-agnostic.
+#
+# Secrets: create `.env` in /opt/picks (chmod 600, NOT committed) with at
+# least DATABASE_URL, SESSION_SECRET, SMTP_* — see .env.example for the full
+# list. compose passes every .env var into the api container.
+# ============================================================================
+
+version: '3.8'
+
+services:
+  api:
+    image: ${API_IMAGE:?set API_IMAGE (deploy.sh does this)}
+    container_name: SerivceOps-api
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '3001'
+      # The Vercel-deployed frontend will call this origin cross-site; list
+      # every Vercel origin in CORS_ORIGIN (from .env) or the browser will
+      # drop the session cookie.
+      CORS_ORIGIN: ${CORS_ORIGIN:-}
+    volumes:
+      # Uploaded files survive restarts / redeploys on host disk.
+      - uploads:/app/uploads
+      - api-logs:/app/logs
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', "wget -q --spider http://127.0.0.1:3001/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    ports:
+      # Expose on the host only if you need direct access (e.g. a DNS A
+      # record for api.serviceops.tech). Otherwise drop this line and rely
+      # on an upstream reverse proxy that's already in front of the box.
+      - '${API_PORT:-3001}:3001'
+    networks:
+      - serviceops
+
+volumes:
+  uploads:
+  api-logs:
+
+networks:
+  serviceops:
+    name: serviceops
+    driver: bridge

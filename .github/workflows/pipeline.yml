@@ -1,0 +1,224 @@
+# ============================================================================
+# SerivceOps (PICKS) — GitHub Actions CI/CD pipeline
+# ----------------------------------------------------------------------------
+# Backend-only pipeline. The frontend ships on Vercel via its Git integration
+# (auto-rebuild on push), so it is deliberately NOT part of this workflow.
+#
+# Stages
+#   pre-build  — clean `npm ci` + Prisma client generate (deterministic base)
+#   test       — jest suite (gateways + libs) with coverage
+#   build      — verify the backend compiles (tsc --noEmit, no emit — the
+#                image ships TS source and runs under tsx)
+#   analysis   — prettier check, eslint, tsc --noEmit, npm audit (advisory)
+#   deploy     — docker build (api), ship the image to the server (registry
+#                push or tar-over-ssh), then `docker compose up` in /opt/picks.
+#                Prisma migrations run in the api container's entrypoint.
+#
+# The first four stages run on push / pull_request to main|staging and always.
+# deploy runs ONLY from the manual "Run workflow" (workflow_dispatch) with the
+# Deploy toggle on, and is gated on a successful CI run. production pauses for
+# approval if you configure a `production` GitHub environment with reviewers.
+#
+# Runner requirements
+#   - GitHub-hosted `ubuntu-latest` (has Docker + BuildKit). No custom labels.
+#   - Deploy target: a Linux host with Docker + compose v2, reachable by SSH.
+#
+# Repository configuration (Settings → Secrets & variables → Actions)
+#   - Variables (non-secret)   vars:
+#       DEPLOY_SSH_USER    deploy user on the target host (e.g. deploy)
+#       DEPLOY_SSH_HOST    target host (e.g. serviceops.tech)
+#       DOCKER_REGISTRY    optional, e.g. ghcr.io/picksystem
+#                          empty = tarball transport (no registry needed)
+#   - Secrets
+#       DEPLOY_SSH_KEY     SSH private key for the deploy server (PEM)
+#       REGISTRY_USER / REGISTRY_PASS
+#                          registry credentials — only used when DOCKER_REGISTRY
+#                          is set. For ghcr.io you can instead push with the
+#                          built-in GITHUB_TOKEN (add `permissions.packages: write`).
+#
+# Server-side prerequisites (done once on the host, not in this file)
+#   - `docker/compose.deploy.yml`, `docker/deploy.sh` live in the repo and are
+#     copied to /opt/picks by the deploy step.
+#   - a `.env` file in /opt/picks (chmod 600, NOT committed) with at least
+#     DATABASE_URL, SESSION_SECRET, SMTP_* — see .env.example in the repo.
+# ============================================================================
+
+name: Backend CI/CD
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: 'Run the Deploy stage (keep off for PR / verification runs)'
+        type: choice
+        options: ['false', 'true']
+        default: 'false'
+      deploy_env:
+        description: 'Environment the Deploy stage targets (production requires approval)'
+        type: choice
+        options: ['staging', 'production']
+        default: 'staging'
+
+permissions:
+  contents: read
+
+jobs:
+  # =============================================================================
+  # Pre-build · Test · Build · Analysis  (all in one job so deps install once)
+  # =============================================================================
+  ci:
+    name: Pre-build · Test · Build · Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24 + npm cache
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # ---- Pre-build ----------------------------------------------------------
+      - name: Pre-build (npm ci + prisma generate + nx reset)
+        run: |
+          set -eu
+          echo ">> Node: $(node -v)  npm: $(npm -v)"
+          # Deterministic install from the lockfile.
+          rm -rf node_modules
+          npm ci
+          # Backend imports generated @prisma/client types; safe offline.
+          npx prisma generate --config=gateways/prisma/prisma.config.ts
+          # Drop stale nx state so dependency tracking is fresh.
+          npx nx reset || true
+
+      # ---- Test ---------------------------------------------------------------
+      - name: Test (jest with coverage)
+        run: npx jest --coverage --coverageDirectory=coverage
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ github.run_number }}
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 14
+
+      # ---- Build --------------------------------------------------------------
+      - name: Build gate (tsc --noEmit, no emit)
+        run: |
+          set -eu
+          # No emit step: the image ships TS source and runs under tsx.
+          # A clean noEmit compile of gateways + libs is the build gate.
+          npx tsc -p tsconfig.app.json --noEmit
+          echo ">> tsconfig.app.json compiled clean"
+
+      # ---- Analysis -----------------------------------------------------------
+      - name: Analysis (prettier + eslint + type-check + audit)
+        run: |
+          set -eu
+          echo ">> Prettier (check)"
+          npm run format:check
+          echo ">> ESLint"
+          npm run lint
+          echo ">> TypeScript (noEmit)"
+          npm run type-check
+          echo ">> npm audit (advisory — non-blocking)"
+          npm audit --audit-level=high || echo ">> npm audit reported issues (non-blocking)"
+
+  # =============================================================================
+  # Deploy  (manual only, gated on CI success, production gated on environment)
+  # =============================================================================
+  deploy:
+    name: Deploy (${{ inputs.deploy_env || 'manual' }})
+    needs: ci
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.deploy_env == 'production' && 'production' || 'staging' }}
+    concurrency:
+      # Never run two deploys to the same host at once.
+      group: deploy-${{ inputs.deploy_env }}
+      cancel-in-progress: false
+    env:
+      DEPLOY_USER: ${{ vars.DEPLOY_SSH_USER }}
+      DEPLOY_HOST: ${{ vars.DEPLOY_SSH_HOST }}
+      SERVER_PATH: /opt/picks
+      DOCKER_REGISTRY: ${{ vars.DOCKER_REGISTRY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute image tag
+        run: |
+          set -eu
+          # Registry-qualified when DOCKER_REGISTRY is set, bare otherwise.
+          if [ -n "$DOCKER_REGISTRY" ]; then
+            IMG="$DOCKER_REGISTRY/picks-api"
+          else
+            IMG="picks-api"
+          fi
+          IMG="${IMG}:${GITHUB_REF_NAME}-${GITHUB_SHA}"
+          echo "API_IMAGE=$IMG" >> "$GITHUB_ENV"
+
+      - name: Configure SSH (key + host)
+        run: |
+          set -eu
+          [ -n "$DEPLOY_USER" ] && [ -n "$DEPLOY_HOST" ] || { echo "!! DEPLOY_SSH_USER / DEPLOY_SSH_HOST not set — configure them as Actions Variables"; exit 1; }
+          mkdir -p ~/.ssh
+          umask 077
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_deploy
+          {
+            printf 'Host %s\n'        "$DEPLOY_HOST"
+            printf '  HostName %s\n'   "$DEPLOY_HOST"
+            printf '  User %s\n'       "$DEPLOY_USER"
+            printf '  IdentityFile %s\n' "$HOME/.ssh/id_deploy"
+            printf '  StrictHostKeyChecking accept-new\n'
+          } > ~/.ssh/config
+          chmod 600 ~/.ssh/id_deploy ~/.ssh/config
+
+      - name: Build API image
+        run: docker build -f Dockerfile -t "${API_IMAGE}" .
+
+      - name: Ship deploy assets to server
+        run: |
+          set -eu
+          ssh ${DEPLOY_HOST} "mkdir -p ${SERVER_PATH}"
+          scp docker/compose.deploy.yml docker/deploy.sh ${DEPLOY_HOST}:${SERVER_PATH}/
+
+      # Transport A — registry: push, tell the server to pull.
+      - name: Push image to registry
+        if: vars.DOCKER_REGISTRY != ''
+        run: |
+          set -eu
+          echo "${{ secrets.REGISTRY_PASS }}" | docker login "$DOCKER_REGISTRY" \
+            --username "${{ secrets.REGISTRY_USER }}" --password-stdin
+          docker push "${API_IMAGE}"
+
+      # Transport B — no registry: bundle the image as a tarball over SSH.
+      - name: Ship image as tarball (no registry)
+        if: vars.DOCKER_REGISTRY == ''
+        run: |
+          set -eu
+          docker save "${API_IMAGE}" -o /tmp/picks-images.tar
+          scp /tmp/picks-images.tar ${DEPLOY_HOST}:${SERVER_PATH}/picks-images.tar
+
+      - name: Bring up stack on server
+        run: |
+          set -eu
+          if [ -n "$DOCKER_REGISTRY" ]; then
+            # Image already pushed; deploy.sh pulls it.
+            ssh ${DEPLOY_HOST} "cd ${SERVER_PATH} && API_IMAGE=${API_IMAGE} ./deploy.sh"
+          else
+            # Load the tarball into docker first, then bring up.
+            ssh ${DEPLOY_HOST} "cd ${SERVER_PATH} && docker load -i picks-images.tar && API_IMAGE=${API_IMAGE} ./deploy.sh"
+          fi
+
+      - name: Deploy report
+        run: |
+          echo ">> Deploy complete: ${DEPLOY_HOST} / ${SERVER_PATH} (env: ${{ inputs.deploy_env }}, image: ${API_IMAGE})"
+          echo ">> Frontend is unchanged (ships on Vercel via its Git integration)."
