@@ -90,7 +90,7 @@ export const QUEUE_APPROVALS_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <ChecklistIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Queue Approver',
-    accordionId: 'queue-approvals',
+  accordionId: 'queue-approvals',
   fields: [
     { name: 'queueName', label: 'Queue', required: true, bold: true },
     { name: 'approverName', label: 'Approver Name', required: true, bold: true },
@@ -114,7 +114,7 @@ export const QUEUE_TIMESHEET_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <AccessTimeIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Timesheet Project',
-    accordionId: 'app-add-timesheet-projects',
+  accordionId: 'app-add-timesheet-projects',
   fields: [
     { name: 'queueName', label: 'Queue', required: true, bold: true },
     { name: 'project', label: 'Project', required: true, bold: true },
@@ -139,7 +139,7 @@ export const QUEUE_EXPENSES_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <ReceiptLongIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Expense Project',
-    accordionId: 'app-add-expenses-projects',
+  accordionId: 'app-add-expenses-projects',
   fields: [
     { name: 'queueName', label: 'Queue', required: true, bold: true },
     { name: 'project', label: 'Project', required: true, bold: true },
@@ -165,7 +165,7 @@ export const SERVICE_LINE_APPROVALS_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <ChecklistIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Service Line Approver',
-    accordionId: 'service-line-approvals',
+  accordionId: 'service-line-approvals',
   fields: [
     { name: 'serviceLineName', label: 'Service Line', required: true, bold: true },
     { name: 'approverName', label: 'Approver Name', required: true, bold: true },
@@ -280,7 +280,7 @@ export const APP_SUPPORT_LINES_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <HeadsetMicIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Support Line',
-    accordionId: 'support-lines',
+  accordionId: 'support-lines',
   fields: [
     { name: 'applicationName', label: 'Application', required: true, bold: true },
     { name: 'queueName', label: 'Queue', required: true, bold: true },
@@ -294,7 +294,7 @@ export const APP_BILLING_CODES_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <CodeIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Billing Code',
-    accordionId: 'billing-codes',
+  accordionId: 'billing-codes',
   fields: [
     { name: 'applicationName', label: 'Application', required: true, bold: true },
     { name: 'billingCode', label: 'Billing Code', required: true, bold: true },
@@ -317,7 +317,7 @@ export const TICKET_TYPE_TOGGLE_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <ToggleOnIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Ticket Type',
-    accordionId: 'ticket-type-toggles',
+  accordionId: 'ticket-type-toggles',
   fields: [
     { name: 'ticketTypeName', label: 'Ticket Type', required: true, bold: true },
     { name: 'isActive', label: 'Active', type: 'toggle', defaultValue: true },
@@ -574,7 +574,7 @@ export const SERVICE_LINE_MAIN_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <LinearScaleIcon sx={{ fontSize: '1.1rem', color: '#fff' }} />,
   entity: 'Service Line',
-    accordionId: 'service-lines',
+  accordionId: 'service-lines',
   fields: [
     { name: 'businessCategoryName', label: 'Business Category', required: true, bold: true },
     { name: 'name', label: 'Service Line Name', required: true, bold: true },
@@ -590,7 +590,7 @@ export const APPLICATION_MAIN_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <AppsIcon sx={{ fontSize: '1.1rem', color: '#fff' }} />,
   entity: 'Application',
-    accordionId: 'applications',
+  accordionId: 'applications',
   fields: [
     { name: 'serviceLineName', label: 'Service line', required: true, bold: true },
     { name: 'name', label: 'Application name', required: true, bold: true },
@@ -610,7 +610,7 @@ export const APPLICATION_QUEUE_MAIN_CONFIG: TableConfig = {
   accent: CATEG_ACCENT,
   icon: <HeadsetMicIcon sx={{ fontSize: '1.1rem', color: '#fff' }} />,
   entity: 'Application Queue',
-    accordionId: 'application-queues',
+  accordionId: 'application-queues',
   fields: [
     { name: 'applicationName', label: 'Application', required: true, bold: true },
     { name: 'name', label: 'Queue Name', required: true, bold: true },

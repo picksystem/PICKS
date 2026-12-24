@@ -65,7 +65,10 @@ export const userDashboardApi = baseApi.injectEndpoints({
     }),
 
     /** PUT /api/user/dashboard-pages/:id — update name / description */
-    updateDashboardPage: builder.mutation<IUserDashboard, IUpdateDashboardPageInput & { id: string }>({
+    updateDashboardPage: builder.mutation<
+      IUserDashboard,
+      IUpdateDashboardPageInput & { id: string }
+    >({
       query: ({ id, ...body }) => ({
         url: `/api/user/dashboard-pages/${id}`,
         method: 'PUT',

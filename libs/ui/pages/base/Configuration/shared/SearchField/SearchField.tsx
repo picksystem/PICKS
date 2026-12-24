@@ -72,7 +72,7 @@ const SearchFieldComponent: React.FC<DSSearchFieldProps> = ({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={cx(classes.input, className)}
-        style={width != null ? { width } : undefined}
+        style={width !== null ? { width } : undefined}
         slotProps={{
           input: {
             endAdornment: (

@@ -46,7 +46,11 @@ import {
 } from '@mui/icons-material';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
 import { GenericAccordion } from '@serviceops/genericaccordion';
-import { RichTextEditor, parseRichText, serializeRichText } from '../../Configuration/shared/RichTextEditor';
+import {
+  RichTextEditor,
+  parseRichText,
+  serializeRichText,
+} from '../../Configuration/shared/RichTextEditor';
 import {
   TextField as DSTextField,
   Checkbox as DSCheckbox,
@@ -275,7 +279,9 @@ export const WidgetSettingsDialog = ({
       // Edit mode: open pre-filled with the widget's config, on the settings
       // step. New-widget mode: a blank config on step 1.
       setStep(initialConfig ? 2 : 1);
-      setConfig(initialConfig ? { ...DEFAULT_WIDGET_CONFIG, ...initialConfig } : DEFAULT_WIDGET_CONFIG);
+      setConfig(
+        initialConfig ? { ...DEFAULT_WIDGET_CONFIG, ...initialConfig } : DEFAULT_WIDGET_CONFIG,
+      );
       setNameTouched(false);
       setReportOnTouched(false);
       setLibraryPreset('');
@@ -321,11 +327,12 @@ export const WidgetSettingsDialog = ({
   }, []);
 
   // ── Step 1 behaviour ──────────────────────────────────────────────────────
-  const startMode = config.startMode;
+  const { startMode } = config;
 
   // Switching "What do you want to do?" only changes the mode — the
   // context picker on the right then drives any preset application.
-  const handleStartModeChange = (mode: string) => patch({ startMode: mode as IWidgetConfig['startMode'] });
+  const handleStartModeChange = (mode: string) =>
+    patch({ startMode: mode as IWidgetConfig['startMode'] });
 
   const handleCopyFromChange = (id: string) => {
     const src = widgets.find((w) => w.id === id);
@@ -388,7 +395,9 @@ export const WidgetSettingsDialog = ({
   const countOnly = isCountOnlyReportOn(config.reportOn);
   const seeOptions = countOnly ? SEE_OPTIONS.filter((o) => o.value === 'count') : SEE_OPTIONS;
   const countOnlyAlso = isCountOnlyReportOn(config.alsoReportOn);
-  const seeAlsoOptions = countOnlyAlso ? SEE_OPTIONS.filter((o) => o.value === 'count') : SEE_OPTIONS;
+  const seeAlsoOptions = countOnlyAlso
+    ? SEE_OPTIONS.filter((o) => o.value === 'count')
+    : SEE_OPTIONS;
 
   // The entity's ticket-type catalog, shaped for the searchable pickers
   // (multi-select in step 1 + the "Ticket Type" filter field).
@@ -397,8 +406,7 @@ export const WidgetSettingsDialog = ({
   // Filter fields offered by the selected entity (the Filters accordion's
   // field picker lists only the entity's fields). Unknown entities fall back
   // to the Tickets catalog — the only one with a live value backend today.
-  const entityFilterFields =
-    ENTITY_FILTER_FIELDS[config.entity] ?? ENTITY_FILTER_FIELDS.tickets;
+  const entityFilterFields = ENTITY_FILTER_FIELDS[config.entity] ?? ENTITY_FILTER_FIELDS.tickets;
 
   const emptyFilter: IFilterRow = { field: '', operator: 'eq', values: [] };
 
@@ -470,7 +478,9 @@ export const WidgetSettingsDialog = ({
             </div>
             <div className={classes.presetCardBody}>
               <span className={classes.presetCardTitle}>{card.label}</span>
-              {card.description && <span className={classes.presetCardDesc}>{card.description}</span>}
+              {card.description && (
+                <span className={classes.presetCardDesc}>{card.description}</span>
+              )}
             </div>
           </div>
         );
@@ -481,7 +491,10 @@ export const WidgetSettingsDialog = ({
   const closeAction = (
     <IconButton
       onClick={onClose}
-      sx={{ color: '#fff', '&:hover': { color: '#fff', backgroundColor: 'rgba(255,255,255,0.15)' } }}
+      sx={{
+        color: '#fff',
+        '&:hover': { color: '#fff', backgroundColor: 'rgba(255,255,255,0.15)' },
+      }}
       aria-label='Close'
     >
       <CloseIcon fontSize='small' />
@@ -532,9 +545,7 @@ export const WidgetSettingsDialog = ({
                     // (ticket types + any filter fields). Reset the filters to
                     // fresh rows so a field that belonged to the previous
                     // entity can't linger in a row.
-                    const blankFilters: IFilterRow[] = [
-                      { field: '', operator: 'eq', values: [] },
-                    ];
+                    const blankFilters: IFilterRow[] = [{ field: '', operator: 'eq', values: [] }];
                     patch({ entity: v, ticketTypes: [], filters: blankFilters });
                   }}
                 />
@@ -636,7 +647,9 @@ export const WidgetSettingsDialog = ({
       title='Widget'
       newTitle='Widget Settings'
       editTitle='Edit Widget'
-      subtitle={initialConfig ? 'Update the dashboard widget' : 'Configure the new dashboard widget'}
+      subtitle={
+        initialConfig ? 'Update the dashboard widget' : 'Configure the new dashboard widget'
+      }
       hideActions
       maxWidth='md'
       headerActions={closeAction}
@@ -728,7 +741,9 @@ export const WidgetSettingsDialog = ({
                     // see it?" to Count — clamp a stale Sum/Average/etc pick so
                     // it never points at an option that's no longer offered.
                     const clampedSee =
-                      isCountOnlyReportOn(v) && config.seeReportOn !== 'count' ? 'count' : config.seeReportOn;
+                      isCountOnlyReportOn(v) && config.seeReportOn !== 'count'
+                        ? 'count'
+                        : config.seeReportOn;
                     patch({ reportOn: v, seeReportOn: clampedSee });
                   }}
                 />
@@ -936,9 +951,8 @@ export const WidgetSettingsDialog = ({
         <Box>
           <div>
             <div className={classes.sizeGridHint}>
-              Select the default size for this widget. On tabs using Advanced
-              Layout, the selected size will be used as the starting size, but
-              can be adjusted manually.
+              Select the default size for this widget. On tabs using Advanced Layout, the selected
+              size will be used as the starting size, but can be adjusted manually.
             </div>
             <span className={classes.searchableLabel}>
               Width (number of columns widget occupies)
@@ -984,12 +998,7 @@ export const WidgetSettingsDialog = ({
           size='small'
         />
         <div className={classes.stepFooterSpacer} />
-        <DSButton
-          variant='contained'
-          onClick={handleFinish}
-          label='Submit'
-          size='small'
-        />
+        <DSButton variant='contained' onClick={handleFinish} label='Submit' size='small' />
       </div>
     </ConfigFormDialog>
   );

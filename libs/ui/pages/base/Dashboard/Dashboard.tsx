@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  Box,
-  IconButton,
-  Grid as MUIGrid,
-  MenuItem,
-  Menu,
-  ClickAwayListener,
-} from '@mui/material';
+import { Box, IconButton, Grid as MUIGrid, MenuItem, Menu, ClickAwayListener } from '@mui/material';
 import {
   MoreVert,
   Add as AddIcon,
@@ -86,11 +79,7 @@ const WidgetCard = ({
   return (
     <Card className={classes.widgetCard}>
       <Box className={classes.widgetHeader}>
-        <DSTypography
-          text={title}
-          className={classes.widgetTitle}
-          noWrap
-        />
+        <DSTypography text={title} className={classes.widgetTitle} noWrap />
         <IconButton
           size='small'
           className={classes.widgetMenuButton}
@@ -110,16 +99,31 @@ const WidgetCard = ({
             Refresh
           </MenuItem>
           {onOffer && (
-            <MenuItem onClick={() => { setAnchorEl(null); onOffer(); }}>
+            <MenuItem
+              onClick={() => {
+                setAnchorEl(null);
+                onOffer();
+              }}
+            >
               <GroupsIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
               Offer
             </MenuItem>
           )}
-          <MenuItem onClick={() => { setAnchorEl(null); onMove?.(); }}>
+          <MenuItem
+            onClick={() => {
+              setAnchorEl(null);
+              onMove?.();
+            }}
+          >
             <ArrowForwardIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
             Move To Other Tab
           </MenuItem>
-          <MenuItem onClick={() => { setAnchorEl(null); onEdit?.(); }}>
+          <MenuItem
+            onClick={() => {
+              setAnchorEl(null);
+              onEdit?.();
+            }}
+          >
             <EditIcon sx={{ fontSize: 18, mr: 1, color: '#374151' }} />
             Edit
           </MenuItem>
@@ -160,12 +164,34 @@ const EmptyWidget = () => {
           fill='none'
           xmlns='http://www.w3.org/2000/svg'
         >
-          <circle cx='32' cy='32' r='28' stroke='currentColor' strokeWidth='2' fill='none' opacity='0.3' />
+          <circle
+            cx='32'
+            cy='32'
+            r='28'
+            stroke='currentColor'
+            strokeWidth='2'
+            fill='none'
+            opacity='0.3'
+          />
           <circle cx='22' cy='24' r='6' stroke='currentColor' strokeWidth='2' fill='none' />
-          <path d='M14 38c0-6 4-10 8-12' stroke='currentColor' strokeWidth='2' fill='none' strokeLinecap='round' />
+          <path
+            d='M14 38c0-6 4-10 8-12'
+            stroke='currentColor'
+            strokeWidth='2'
+            fill='none'
+            strokeLinecap='round'
+          />
           <circle cx='42' cy='24' r='6' stroke='currentColor' strokeWidth='2' fill='none' />
-          <path d='M50 38c0-6-4-10-8-12' stroke='currentColor' strokeWidth='2' fill='none' strokeLinecap='round' />
-          <text x='32' y='48' textAnchor='middle' fontSize='10' fill='currentColor' opacity='0.5'>zZ</text>
+          <path
+            d='M50 38c0-6-4-10-8-12'
+            stroke='currentColor'
+            strokeWidth='2'
+            fill='none'
+            strokeLinecap='round'
+          />
+          <text x='32' y='48' textAnchor='middle' fontSize='10' fill='currentColor' opacity='0.5'>
+            zZ
+          </text>
         </svg>
       </Box>
       <DSTypography text='No data to display' className={classes.emptyWidgetText} />
@@ -175,11 +201,7 @@ const EmptyWidget = () => {
 
 const StatCircle = ({ value }: { value: number }) => {
   const { classes } = useStyles();
-  return (
-    <Box className={classes.statCircle}>
-      {value}
-    </Box>
-  );
+  return <Box className={classes.statCircle}>{value}</Box>;
 };
 
 const StatCircleWithLabel = ({ value, label }: { value: number; label: string }) => {
@@ -282,12 +304,20 @@ const TrendChart = ({
   const pad = 12;
   const max = Math.max(...values, 1);
   const step = values.length > 1 ? (w - pad * 2) / (values.length - 1) : 0;
-  const pts = values.map((v, i) => `${pad + i * step},${h - pad - (v / max) * (h - pad * 2)}`).join(' ');
+  const pts = values
+    .map((v, i) => `${pad + i * step},${h - pad - (v / max) * (h - pad * 2)}`)
+    .join(' ');
   const baseY = h - pad;
   return (
     <Box sx={{ width: '100%' }}>
       <svg viewBox={`0 0 ${w} ${h}`} width='100%' preserveAspectRatio='xMidYMid meet'>
-        {area && <polygon points={`${pad},${baseY} ${pts} ${w - pad},${baseY}`} fill={color} opacity={0.18} />}
+        {area && (
+          <polygon
+            points={`${pad},${baseY} ${pts} ${w - pad},${baseY}`}
+            fill={color}
+            opacity={0.18}
+          />
+        )}
         <polyline points={pts} fill='none' stroke={color} strokeWidth={2} />
         {values.map((v, i) => (
           <circle
@@ -308,7 +338,14 @@ const TrendChart = ({
 // from its id so the layout is always populated and reproducible.
 const DEMO_TOTALS = [3, 24, 68, 12, 41];
 const DEMO_BAR_POOLS = [
-  ['Knauf Metal Produ...', 'Sydney Harbour Fe...', 'Occare', 'Housing Australia', 'Envest Pty Ltd', 'IsAlbi Pty Ltd'],
+  [
+    'Knauf Metal Produ...',
+    'Sydney Harbour Fe...',
+    'Occare',
+    'Housing Australia',
+    'Envest Pty Ltd',
+    'IsAlbi Pty Ltd',
+  ],
   ['F&O – General', 'F&O – Urgent', 'IT Helpdesk', 'Cabling', 'Hardware', 'Software'],
   ['On Hold', 'Scheduled', 'Waitin...', 'Develop...', 'Escalate', 'Waitin...'],
 ];
@@ -347,11 +384,7 @@ const DynamicWidgetBody = ({ widget }: { widget: IDashboardWidget }) => {
 
 /** Strip the RichTextEditor's markdown-like markers for a plain display string. */
 const plainDescription = (value: string): string =>
-  value
-    .replace(/\*\*/g, '')
-    .replace(/__/g, '')
-    .replace(/[*_]/g, '')
-    .trim();
+  value.replace(/\*\*/g, '').replace(/__/g, '').replace(/[*_]/g, '').trim();
 
 interface PageDialogProps {
   open: boolean;
@@ -362,20 +395,12 @@ interface PageDialogProps {
   onEdit: (id: string, name: string, description: string) => void;
 }
 
-const PageDialog = ({
-  open,
-  onClose,
-  page,
-  onCreate,
-  onEdit,
-}: PageDialogProps) => {
+const PageDialog = ({ open, onClose, page, onCreate, onEdit }: PageDialogProps) => {
   const reqError = useFieldError();
-  const [form, setForm] = React.useState<{ name: string; description: string }>(
-    () => ({
-      name: page?.name ?? '',
-      description: page?.description ?? '',
-    }),
-  );
+  const [form, setForm] = React.useState<{ name: string; description: string }>(() => ({
+    name: page?.name ?? '',
+    description: page?.description ?? '',
+  }));
   // Mirror of `form` that updates synchronously in the onChange handlers.
   // The RichTextEditor only fires onChange on blur, so by the time handleSubmit
   // runs the `form` state is still the previous render's value. Read this ref
@@ -388,13 +413,10 @@ const PageDialog = ({
   }>({});
 
   // Update both the ref and the state so handleSubmit always sees latest values.
-  const updateForm = React.useCallback(
-    (patch: Partial<{ name: string; description: string }>) => {
-      formRef.current = { ...formRef.current, ...patch };
-      setForm(formRef.current);
-    },
-    [],
-  );
+  const updateForm = React.useCallback((patch: Partial<{ name: string; description: string }>) => {
+    formRef.current = { ...formRef.current, ...patch };
+    setForm(formRef.current);
+  }, []);
 
   // Strip rich-text markers and check plain text so a user who only typed
   // formatting without content still fails required validation.
@@ -464,9 +486,11 @@ const PageDialog = ({
       onSubmit={handleSubmit}
       isEdit={isEdit}
       icon={
-        isEdit
-          ? <EditIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
-          : <TabIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+        isEdit ? (
+          <EditIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+        ) : (
+          <TabIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />
+        )
       }
       accent='#2563eb'
       title='Page'
@@ -641,10 +665,7 @@ const PageToolbar = ({
       {/* “Search…” — the shared Configuration SearchField. Opening it lists
           every page; typing filters the list; picking one opens that page;
           clicking outside closes the dropdown. */}
-      <Box
-        className={classes.toolbarSearch}
-        onFocusCapture={handleFocusCapture}
-      >
+      <Box className={classes.toolbarSearch} onFocusCapture={handleFocusCapture}>
         <ClickAwayListener onClickAway={() => setOpen(false)}>
           <Box>
             <SearchField
@@ -702,16 +723,14 @@ const Dashboard = () => {
   // The open page is persisted to localStorage so it survives a refresh: the
   // useState initializer restores it on mount, and the effect below writes it
   // back on every change (removing the key when we're on the home dashboard).
-  const [activePage, setActivePage] = React.useState<IUserDashboard | null>(
-    () => {
-      try {
-        const raw = window.localStorage.getItem(OPEN_PAGE_STORAGE_KEY);
-        return raw ? (JSON.parse(raw) as IUserDashboard) : null;
-      } catch {
-        return null;
-      }
-    },
-  );
+  const [activePage, setActivePage] = React.useState<IUserDashboard | null>(() => {
+    try {
+      const raw = window.localStorage.getItem(OPEN_PAGE_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as IUserDashboard) : null;
+    } catch {
+      return null;
+    }
+  });
   const [newPageOpen, setNewPageOpen] = React.useState(false);
   // The 3-dot menu next to "+ Add Widget" (home dashboard only) edits or
   // deletes the currently-open named page (`activePage`).
@@ -791,8 +810,8 @@ const Dashboard = () => {
     } else {
       // Create path: POST a fresh row on the current page.
       notify.success(`Widget “${title}” added to the dashboard`);
-      void createWidget({ title, config: cfg, pageId: widgetPageId }).catch(
-        () => notify.error('Could not save the widget — please try again'),
+      void createWidget({ title, config: cfg, pageId: widgetPageId }).catch(() =>
+        notify.error('Could not save the widget — please try again'),
       );
     }
     // Clear the editing target after dispatch; the dialog's own close effect
@@ -820,10 +839,10 @@ const Dashboard = () => {
     const destination =
       destinationPageId === null
         ? 'Home'
-        : allPages.find((p) => p.id === destinationPageId)?.name ?? destinationPageId;
+        : (allPages.find((p) => p.id === destinationPageId)?.name ?? destinationPageId);
     notify.success(`Widget “${moved?.title ?? ''}” moved to ${destination}`);
-    void updateWidget({ id: widgetId, pageId: destinationPageId }).catch(
-      () => notify.error('Could not move the widget — please try again'),
+    void updateWidget({ id: widgetId, pageId: destinationPageId }).catch(() =>
+      notify.error('Could not move the widget — please try again'),
     );
   };
 
@@ -1031,9 +1050,7 @@ const Dashboard = () => {
       <PageHeader
         title={isHome ? 'Service Technician (FO Team)' : activePage?.name}
         description={
-          isHome || !activePage?.description
-            ? undefined
-            : plainDescription(activePage.description)
+          isHome || !activePage?.description ? undefined : plainDescription(activePage.description)
         }
         className={classes.pageHeader}
       />
@@ -1136,10 +1153,7 @@ const Dashboard = () => {
                   sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}
                 >
                   <EditIcon sx={{ fontSize: '1.05rem', color: '#64748b' }} />
-                  <DSTypography
-                    text={`Edit “${manageTarget.name}”`}
-                    variant='body2'
-                  />
+                  <DSTypography text={`Edit “${manageTarget.name}”`} variant='body2' />
                 </MenuItem>
                 <MenuItem
                   onClick={() => {
@@ -1162,10 +1176,7 @@ const Dashboard = () => {
                 </MenuItem>
               </>
             ) : (
-              <MenuItem
-                disabled
-                sx={{ fontSize: '0.8rem', color: 'text.secondary' }}
-              >
+              <MenuItem disabled sx={{ fontSize: '0.8rem', color: 'text.secondary' }}>
                 Open a named page to manage it
               </MenuItem>
             )}

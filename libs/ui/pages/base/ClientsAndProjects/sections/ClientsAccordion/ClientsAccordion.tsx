@@ -47,7 +47,7 @@ const ClientsAccordion = () => {
       onSave={handleSave}
       customColumns={clientColumns as unknown as never}
       variant='plain'
-      defaultExpanded={true}
+      defaultExpanded
       enableSuccessMessage
       isLoading={isLoading}
     />

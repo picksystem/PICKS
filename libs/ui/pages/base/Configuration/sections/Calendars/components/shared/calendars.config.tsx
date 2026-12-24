@@ -263,7 +263,7 @@ export const TIMESHEET_PERIOD_CONFIG: TableConfig = {
   accent: ACCENT,
   icon: <EventRepeatIcon sx={{ fontSize: '1.1rem' }} />,
   entity: 'Timesheet Period',
-    accordionId: 'timesheet-periods',
+  accordionId: 'timesheet-periods',
   fields: [
     { name: 'name', label: 'Timesheet Period', required: true, bold: true },
     { name: 'shortDescription', label: 'Short Description', type: 'richText', required: true },

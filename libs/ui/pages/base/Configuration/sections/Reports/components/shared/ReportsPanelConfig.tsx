@@ -30,7 +30,9 @@ interface ReportsSectionProps {
   loaderMessage?: string;
 }
 
-const ReportsSection = ({ loaderMessage = 'Loading Reports Configuration...' }: ReportsSectionProps) => {
+const ReportsSection = ({
+  loaderMessage = 'Loading Reports Configuration...',
+}: ReportsSectionProps) => {
   const { classes } = useStyles();
 
   return (

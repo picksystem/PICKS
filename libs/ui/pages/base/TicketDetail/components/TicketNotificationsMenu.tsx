@@ -1,6 +1,14 @@
 import { useMemo } from 'react';
 import {
-  Box, Menu, MenuItem, ListItemIcon, ListItemText, Typography, Avatar, Chip, Divider,
+  Box,
+  Menu,
+  MenuItem,
+  ListItemIcon,
+  ListItemText,
+  Typography,
+  Avatar,
+  Chip,
+  Divider,
 } from '@mui/material';
 import { IAdminTicketActivity, ActivityType } from '@serviceops/interfaces';
 
@@ -191,10 +199,7 @@ const NotificationsMenu = ({
       ) : (
         sortedActivities.map((activity) => {
           const config = ACTIVITY_CONFIG[activity.activityType] || DEFAULT_CONFIG;
-          const displayText =
-            activity.description ||
-            activity.newValue ||
-            config.label;
+          const displayText = activity.description || activity.newValue || config.label;
 
           return (
             <MenuItem key={activity.id} onClick={onClose}>
@@ -217,10 +222,7 @@ const NotificationsMenu = ({
               <ListItemText
                 primary={
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <Typography
-                      variant='body2'
-                      sx={{ fontWeight: 600, fontSize: '0.85rem' }}
-                    >
+                    <Typography variant='body2' sx={{ fontWeight: 600, fontSize: '0.85rem' }}>
                       {displayText}
                     </Typography>
                   </Box>
@@ -233,7 +235,10 @@ const NotificationsMenu = ({
                     >
                       {activity.performedBy}
                     </Typography>
-                    <Typography variant='caption' sx={{ color: 'text.disabled', fontSize: '0.65rem' }}>
+                    <Typography
+                      variant='caption'
+                      sx={{ color: 'text.disabled', fontSize: '0.65rem' }}
+                    >
                       • {formatTime(activity.createdAt)}
                     </Typography>
                   </Box>

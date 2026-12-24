@@ -281,10 +281,7 @@ export class TimesheetService extends BaseService<
   /** Scan past weeks (up to `lookbackWeeks`) and return ranges of consecutive
    *  weeks where the user has no timesheet or zero hours on working days.
    *  Consecutive missed weeks are grouped into a single entry. */
-  async getMissedEntries(
-    userId: number,
-    lookbackWeeks = 12,
-  ): Promise<MissedEntryResponseDto[]> {
+  async getMissedEntries(userId: number, lookbackWeeks = 12): Promise<MissedEntryResponseDto[]> {
     const today = new Date();
     // Sunday of the current week — weeks after this are "future" and skipped
     const currentSunday = new Date(today);
@@ -295,7 +292,7 @@ export class TimesheetService extends BaseService<
     const weeks: string[] = [];
     for (let i = 1; i <= lookbackWeeks; i++) {
       const d = new Date(currentSunday);
-      d.setDate(d.getDate() - (i * 7) - 6); // go back to the Monday of that week
+      d.setDate(d.getDate() - i * 7 - 6); // go back to the Monday of that week
       const y = d.getFullYear();
       const m = String(d.getMonth() + 1).padStart(2, '0');
       const dd = String(d.getDate()).padStart(2, '0');
@@ -314,15 +311,24 @@ export class TimesheetService extends BaseService<
       // Check if there are any hours on Mon–Fri
       const workingHours = sheet.lines.reduce(
         (sum: number, line: TimesheetLine) =>
-          sum + (line.monday ?? 0) + (line.tuesday ?? 0) + (line.wednesday ?? 0) +
-            (line.thursday ?? 0) + (line.friday ?? 0),
+          sum +
+          (line.monday ?? 0) +
+          (line.tuesday ?? 0) +
+          (line.wednesday ?? 0) +
+          (line.thursday ?? 0) +
+          (line.friday ?? 0),
         0,
       );
       missed.push(workingHours === 0);
     }
 
     // Group consecutive missed weeks into ranges
-    const ranges: { weekStart: string; weekEnd: string; dayCount: number; expectedHours: number }[] = [];
+    const ranges: {
+      weekStart: string;
+      weekEnd: string;
+      dayCount: number;
+      expectedHours: number;
+    }[] = [];
     let rangeStart = -1;
     for (let i = 0; i < missed.length; i++) {
       if (missed[i]) {

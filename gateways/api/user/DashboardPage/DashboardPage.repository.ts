@@ -50,9 +50,7 @@ export class DashboardPageRepository extends BaseRepository<
   async search(name: string): Promise<DashboardPageResponseDto[]> {
     const query = name.trim();
     const rows = await this.prisma.userDashboard.findMany({
-      where: query
-        ? { name: { contains: query, mode: 'insensitive' } }
-        : undefined,
+      where: query ? { name: { contains: query, mode: 'insensitive' } } : undefined,
       orderBy: { name: 'asc' },
     });
     return rows.map((r) => this.toDto(r));

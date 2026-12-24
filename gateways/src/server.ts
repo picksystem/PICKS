@@ -74,8 +74,7 @@ async function checkDatabaseConnection() {
       return;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const poolerFull =
-        message.includes('EMAXCONNSESSION') || message.includes('max clients');
+      const poolerFull = message.includes('EMAXCONNSESSION') || message.includes('max clients');
 
       if (attempt >= DB_CONNECT_ATTEMPTS) {
         logger.error(`Failed to connect to database after ${attempt} attempts:`, error);

@@ -735,7 +735,9 @@ const CommentsCards = ({
     fri: 4,
   };
   const dateLabel = (dayKey: string): string => {
-    const [dd, mm, yy] = addDaysIso(weekStart, DAY_OFFSET[dayKey] ?? 0).split('-').reverse();
+    const [dd, mm, yy] = addDaysIso(weekStart, DAY_OFFSET[dayKey] ?? 0)
+      .split('-')
+      .reverse();
     return `${dd}/${mm}/${yy}`;
   };
 
@@ -754,19 +756,15 @@ const CommentsCards = ({
         week.map((d) => {
           const text =
             kind === 'external'
-              ? line.dayExternalNotes?.[d.key] ?? ''
-              : line.dayInternalNotes?.[d.key] ?? '';
+              ? (line.dayExternalNotes?.[d.key] ?? '')
+              : (line.dayInternalNotes?.[d.key] ?? '');
           return text.trim() ? { label: dateLabel(d.key), text } : null;
         }),
       )
       .filter((e): e is { label: string; text: string } => e !== null);
     const wholeWeek = (kind === 'external' ? weekExternalNote : weekInternalNote).trim();
 
-    const section = (
-      title: string,
-      content: React.ReactNode,
-      empty: string,
-    ): React.ReactNode => (
+    const section = (title: string, content: React.ReactNode, empty: string): React.ReactNode => (
       <Box sx={{ mt: 1.5 }}>
         <Typography
           variant='caption'
@@ -1613,9 +1611,7 @@ const Timesheet = () => {
   useEffect(() => {
     if (!urlWeekStart || !/^\d{4}-\d{2}-\d{2}$/.test(urlWeekStart)) return;
     setWeekStart(apiMondayFromUrlWeekStart(urlWeekStart));
-    const bandStart = isApiMonday(urlWeekStart)
-      ? addDaysIso(urlWeekStart, -2)
-      : urlWeekStart;
+    const bandStart = isApiMonday(urlWeekStart) ? addDaysIso(urlWeekStart, -2) : urlWeekStart;
     const bandEnd = bandFridayFromBandStart(bandStart);
     if (searchParams.get('weekStart') !== bandStart || searchParams.get('weekEnd') !== bandEnd) {
       const params = new URLSearchParams(searchParams);
@@ -1691,7 +1687,7 @@ const Timesheet = () => {
      displayed week (New line rows, hour edits, comments), it wins over the
      starter so a refresh restores the work exactly as it was left. */
   const [lines, setLines] = useState<TimesheetLine[]>(() => {
-    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    const d = user?.id !== undefined ? loadTimesheetDraft(String(user.id), weekStart) : null;
     return d && d.lines.length > 0 ? d.lines : [createNewLine()];
   });
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
@@ -1703,7 +1699,7 @@ const Timesheet = () => {
     action: () => void;
   }>({ open: false, label: '', action: () => {} });
   const [showDetailedTotals, setShowDetailedTotals] = useState<boolean>(() => {
-    const t = user?.id != null ? loadTimesheetToggles(String(user.id)) : null;
+    const t = user?.id !== undefined ? loadTimesheetToggles(String(user.id)) : null;
     return t ? t.showDetailedTotals : true;
   });
   /* Show/hide the per-day comment icons (external blue + internal amber) that
@@ -1711,7 +1707,7 @@ const Timesheet = () => {
      indicator, like the detailed-totals rows. Persisted per user so a refresh
      keeps the user's last view. */
   const [showComments, setShowComments] = useState<boolean>(() => {
-    const t = user?.id != null ? loadTimesheetToggles(String(user.id)) : null;
+    const t = user?.id !== undefined ? loadTimesheetToggles(String(user.id)) : null;
     return t ? t.showComments : false;
   });
   const [selectedLineIds, setSelectedLineIds] = useState<Record<string, boolean>>({});
@@ -1774,7 +1770,7 @@ const Timesheet = () => {
       /* The week is already seeded from the sheet (e.g. `user` hydrated after
          the first seed) — but a draft is newer than the sheet, so apply it
          now instead of leaving the server's rows on screen. */
-      const uid = user?.id != null ? String(user.id) : null;
+      const uid = user?.id !== undefined ? String(user.id) : null;
       if (!uid) return;
       const late = loadTimesheetDraft(uid, weekStart);
       if (!late) return;
@@ -1789,7 +1785,7 @@ const Timesheet = () => {
     }
     expectReseed.current = false;
     /* Carried-over leave rows land on the freshly seeded week's table. */
-    const userId = user?.id != null ? String(user.id) : null;
+    const userId = user?.id !== undefined ? String(user.id) : null;
     /* An unsaved draft for this week (left over from a previous session, or a
        "New line" the user added) wins over the server sheet — restoring it
        is what makes a refresh keep the work. It stays on disk. When there is
@@ -1853,11 +1849,11 @@ const Timesheet = () => {
   /* Week-level notes start from this week's draft (if any) so a refresh keeps
      them; the reseed effect re-applies the source of truth once it lands. */
   const [weekExternalNote, setWeekExternalNote] = useState<string>(() => {
-    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    const d = user?.id !== undefined ? loadTimesheetDraft(String(user.id), weekStart) : null;
     return d ? d.weekExternalNote : '';
   });
   const [weekInternalNote, setWeekInternalNote] = useState<string>(() => {
-    const d = user?.id != null ? loadTimesheetDraft(String(user.id), weekStart) : null;
+    const d = user?.id !== undefined ? loadTimesheetDraft(String(user.id), weekStart) : null;
     return d ? d.weekInternalNote : '';
   });
 
@@ -1878,8 +1874,8 @@ const Timesheet = () => {
      handleSave / handleSubmit / confirmWithdraw once the week is persisted. */
   useEffect(() => {
     if (linesWeekRef.current !== weekStart) return; // stale lines — wait for the reseed
-    const userId = user?.id != null ? String(user.id) : null;
-    if (userId == null) return;
+    const userId = user?.id !== undefined ? String(user.id) : null;
+    if (userId === null) return;
     if (suppressDraftWrite.current) {
       suppressDraftWrite.current = false;
       return;
@@ -1895,8 +1891,8 @@ const Timesheet = () => {
   /* The two view toggles follow the user across every week and survive
      refreshes (per-user, not per-week). */
   useEffect(() => {
-    const userId = user?.id != null ? String(user.id) : null;
-    if (userId == null) return;
+    const userId = user?.id !== undefined ? String(user.id) : null;
+    if (userId === null) return;
     writeTimesheetToggles(userId, { showDetailedTotals, showComments });
   }, [user?.id, showDetailedTotals, showComments]);
 
@@ -2391,7 +2387,7 @@ const Timesheet = () => {
       .then(() => {
         /* Server now owns this week — drop the local draft so the reseed
            applies the server's copy as the source of truth. */
-        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
+        if (user?.id !== undefined) clearTimesheetDraft(String(user.id), weekStart);
         notify.success('Timesheet saved as draft');
       })
       .catch(() => notify.error('Timesheet could not be saved'));
@@ -2421,7 +2417,7 @@ const Timesheet = () => {
       .then(() => submitTimesheet({ weekStart }).unwrap())
       .then(() => {
         /* Server now owns this week — drop the local draft (as Save does). */
-        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
+        if (user?.id !== undefined) clearTimesheetDraft(String(user.id), weekStart);
         notify.success('Timesheet submitted for approval');
       })
       .catch(() => notify.error('Timesheet could not be submitted'));
@@ -2444,7 +2440,7 @@ const Timesheet = () => {
       .then(() => {
         /* The sheet is back to the server's open state — drop any local draft
            so the next reseed seeds from the server, not stale edits. */
-        if (user?.id != null) clearTimesheetDraft(String(user.id), weekStart);
+        if (user?.id !== undefined) clearTimesheetDraft(String(user.id), weekStart);
         notify.success('Timesheet withdrawn — you can now edit it');
         setWithdrawOpen(false);
         setWithdrawComment('');
@@ -2993,198 +2989,198 @@ const Timesheet = () => {
                       return (
                         <React.Fragment key={line.id}>
                           <TableRow className={classes.dataRow}>
-                          <TableCell className={classes.selectCell}>
-                            <CenteredCheckbox className={classes.selectCheckboxBox}>
-                              <Checkbox
-                                checked={!!selectedLineIds[line.id]}
-                                onChange={() => toggleSelectLine(line.id)}
-                                size='small'
-                                className={classes.checkbox}
-                              />
-                            </CenteredCheckbox>
-                          </TableCell>
-                          <TableCell className={cx(classes.clientCell, classes.cellField)}>
-                            <ClientSearchField
-                              value={line.client}
-                              onChange={(client) => updateLine(line.id, { client })}
-                              disabled={isLocked}
-                            />
-                          </TableCell>
-                          <TableCell className={cx(classes.cellSelect, classes.cellField)}>
-                            <ProjectSearchField
-                              value={line.project ?? ''}
-                              onChange={(project) => updateLine(line.id, { project })}
-                              disabled={isLocked}
-                            />
-                          </TableCell>
-                          <TableCell className={cx(classes.cellSelect, classes.cellField)}>
-                            <OptionsSearchField
-                              label='Task'
-                              value={line.task}
-                              options={taskOptions}
-                              onChange={(task) => updateLine(line.id, { task })}
-                              disabled={isLocked}
-                            />
-                          </TableCell>
-                          <TableCell className={cx(classes.noteCell, classes.cellField)}>
-                            <NoteCellButton
-                              kind='external'
-                              note={line.externalNote}
-                              disabled={isLocked}
-                              onOpen={() => openNoteDialog(line.id, 'external')}
-                            />
-                          </TableCell>
-                          <TableCell className={cx(classes.noteCell, classes.cellField)}>
-                            <NoteCellButton
-                              kind='internal'
-                              note={line.internalNote}
-                              disabled={isLocked}
-                              onOpen={() => openNoteDialog(line.id, 'internal')}
-                            />
-                          </TableCell>
-                          <TableCell className={classes.billableColumn}>
-                            <Toggle
-                              checked={line.billable}
-                              disabled={isLocked}
-                              onChange={() => updateLine(line.id, { billable: !line.billable })}
-                              size='small'
-                              className={cx(classes.billableSwitch, classes.billableCell)}
-                            />
-                          </TableCell>
-                          {week.map((d) => (
-                            <TableCell key={d.key} className={classes.dayColumn}>
-                              <DayCellField
-                                value={line.dayValues[d.key] ?? 0}
-                                onChange={(v) => updateDayValue(line.id, d.key, v)}
+                            <TableCell className={classes.selectCell}>
+                              <CenteredCheckbox className={classes.selectCheckboxBox}>
+                                <Checkbox
+                                  checked={!!selectedLineIds[line.id]}
+                                  onChange={() => toggleSelectLine(line.id)}
+                                  size='small'
+                                  className={classes.checkbox}
+                                />
+                              </CenteredCheckbox>
+                            </TableCell>
+                            <TableCell className={cx(classes.clientCell, classes.cellField)}>
+                              <ClientSearchField
+                                value={line.client}
+                                onChange={(client) => updateLine(line.id, { client })}
                                 disabled={isLocked}
-                                className={cx(
-                                  classes.dayCellField,
-                                  totals.limitExceeded.has(d.key) && classes.dayLimitError,
-                                )}
                               />
                             </TableCell>
-                          ))}
-                          <TableCell className={classes.totalHoursCell}>
-                            <Typography variant='body2' sx={{ fontWeight: 600 }}>
-                              {formatDayHours(lineTotal)}
-                            </Typography>
-                          </TableCell>
-                          <TableCell className={classes.statusCell}>
-                            <Stack
-                              direction='row'
-                              spacing={0.75}
-                              alignItems='center'
-                              justifyContent='center'
-                              sx={{ width: '100%' }}
-                            >
-                              <Tooltip title={statusLabel(sheet?.status ?? 'open').label}>
-                                <Box sx={{ cursor: 'pointer', display: 'inline-flex' }}>
-                                  <StatusDot
-                                    style={{
-                                      backgroundColor: statusColor(sheet?.status ?? 'open'),
-                                    }}
-                                  />
-                                </Box>
-                              </Tooltip>
-                              {(line.attachments?.length ?? 0) > 0 && (
-                                <Tooltip
-                                  title={`${line.attachments!.length} attachment${
-                                    line.attachments!.length > 1 ? 's' : ''
-                                  }`}
-                                  arrow
-                                >
-                                  <Box
-                                    sx={{ cursor: 'pointer', display: 'inline-flex' }}
-                                    onClick={() => openAttachmentDialog([line.id])}
-                                  >
-                                    <AttachFileIcon
-                                      sx={{ fontSize: '0.95rem', color: theme_warning }}
+                            <TableCell className={cx(classes.cellSelect, classes.cellField)}>
+                              <ProjectSearchField
+                                value={line.project ?? ''}
+                                onChange={(project) => updateLine(line.id, { project })}
+                                disabled={isLocked}
+                              />
+                            </TableCell>
+                            <TableCell className={cx(classes.cellSelect, classes.cellField)}>
+                              <OptionsSearchField
+                                label='Task'
+                                value={line.task}
+                                options={taskOptions}
+                                onChange={(task) => updateLine(line.id, { task })}
+                                disabled={isLocked}
+                              />
+                            </TableCell>
+                            <TableCell className={cx(classes.noteCell, classes.cellField)}>
+                              <NoteCellButton
+                                kind='external'
+                                note={line.externalNote}
+                                disabled={isLocked}
+                                onOpen={() => openNoteDialog(line.id, 'external')}
+                              />
+                            </TableCell>
+                            <TableCell className={cx(classes.noteCell, classes.cellField)}>
+                              <NoteCellButton
+                                kind='internal'
+                                note={line.internalNote}
+                                disabled={isLocked}
+                                onOpen={() => openNoteDialog(line.id, 'internal')}
+                              />
+                            </TableCell>
+                            <TableCell className={classes.billableColumn}>
+                              <Toggle
+                                checked={line.billable}
+                                disabled={isLocked}
+                                onChange={() => updateLine(line.id, { billable: !line.billable })}
+                                size='small'
+                                className={cx(classes.billableSwitch, classes.billableCell)}
+                              />
+                            </TableCell>
+                            {week.map((d) => (
+                              <TableCell key={d.key} className={classes.dayColumn}>
+                                <DayCellField
+                                  value={line.dayValues[d.key] ?? 0}
+                                  onChange={(v) => updateDayValue(line.id, d.key, v)}
+                                  disabled={isLocked}
+                                  className={cx(
+                                    classes.dayCellField,
+                                    totals.limitExceeded.has(d.key) && classes.dayLimitError,
+                                  )}
+                                />
+                              </TableCell>
+                            ))}
+                            <TableCell className={classes.totalHoursCell}>
+                              <Typography variant='body2' sx={{ fontWeight: 600 }}>
+                                {formatDayHours(lineTotal)}
+                              </Typography>
+                            </TableCell>
+                            <TableCell className={classes.statusCell}>
+                              <Stack
+                                direction='row'
+                                spacing={0.75}
+                                alignItems='center'
+                                justifyContent='center'
+                                sx={{ width: '100%' }}
+                              >
+                                <Tooltip title={statusLabel(sheet?.status ?? 'open').label}>
+                                  <Box sx={{ cursor: 'pointer', display: 'inline-flex' }}>
+                                    <StatusDot
+                                      style={{
+                                        backgroundColor: statusColor(sheet?.status ?? 'open'),
+                                      }}
                                     />
                                   </Box>
                                 </Tooltip>
-                              )}
-                            </Stack>
-                          </TableCell>
-                          <TableCell className={classes.actionsCell}>
-                            <Stack
-                              direction='row'
-                              spacing={0.5}
-                              alignItems='center'
-                              justifyContent='center'
-                              sx={{ width: '100%' }}
-                            >
-                              {/* Duplicate: clone this line into a new open line
+                                {(line.attachments?.length ?? 0) > 0 && (
+                                  <Tooltip
+                                    title={`${line.attachments!.length} attachment${
+                                      line.attachments!.length > 1 ? 's' : ''
+                                    }`}
+                                    arrow
+                                  >
+                                    <Box
+                                      sx={{ cursor: 'pointer', display: 'inline-flex' }}
+                                      onClick={() => openAttachmentDialog([line.id])}
+                                    >
+                                      <AttachFileIcon
+                                        sx={{ fontSize: '0.95rem', color: theme_warning }}
+                                      />
+                                    </Box>
+                                  </Tooltip>
+                                )}
+                              </Stack>
+                            </TableCell>
+                            <TableCell className={classes.actionsCell}>
+                              <Stack
+                                direction='row'
+                                spacing={0.5}
+                                alignItems='center'
+                                justifyContent='center'
+                                sx={{ width: '100%' }}
+                              >
+                                {/* Duplicate: clone this line into a new open line
                                   inserted directly below it. */}
-                              <Tooltip
-                                title={
-                                  isLocked
-                                    ? 'Sheet is locked — withdraw to edit'
-                                    : 'Duplicate this line — copies client, project, task, notes and hours into a new line below'
-                                }
-                              >
-                                <IconButton
-                                  size='small'
-                                  className={classes.actionIconButton}
-                                  disabled={isLocked}
-                                  onClick={() => handleDuplicateLine(line.id)}
-                                >
-                                  <ContentCopyIcon sx={{ fontSize: '1rem' }} />
-                                </IconButton>
-                              </Tooltip>
-
-                              {/* Favourite: mark this line for quick copy /
-                                  manage later (used by the toolbar favourite
-                                  actions). */}
-                              <Tooltip
-                                title={
-                                  isLocked
-                                    ? 'Sheet is locked — withdraw to edit'
-                                    : line.favourited
-                                      ? 'Remove this line from favourites'
-                                      : 'Add this line to favourites'
-                                }
-                              >
-                                <IconButton
-                                  size='small'
-                                  className={classes.actionIconButton}
-                                  disabled={isLocked}
-                                  onClick={() =>
-                                    updateLine(line.id, { favourited: !line.favourited })
+                                <Tooltip
+                                  title={
+                                    isLocked
+                                      ? 'Sheet is locked — withdraw to edit'
+                                      : 'Duplicate this line — copies client, project, task, notes and hours into a new line below'
                                   }
                                 >
-                                  <BookmarkIcon
-                                    sx={{
-                                      fontSize: '1rem',
-                                      color: line.favourited ? theme_success : undefined,
-                                    }}
-                                  />
-                                </IconButton>
-                              </Tooltip>
+                                  <IconButton
+                                    size='small'
+                                    className={classes.actionIconButton}
+                                    disabled={isLocked}
+                                    onClick={() => handleDuplicateLine(line.id)}
+                                  >
+                                    <ContentCopyIcon sx={{ fontSize: '1rem' }} />
+                                  </IconButton>
+                                </Tooltip>
 
-                              {/* Delete: remove just this line. Approved lines
+                                {/* Favourite: mark this line for quick copy /
+                                  manage later (used by the toolbar favourite
+                                  actions). */}
+                                <Tooltip
+                                  title={
+                                    isLocked
+                                      ? 'Sheet is locked — withdraw to edit'
+                                      : line.favourited
+                                        ? 'Remove this line from favourites'
+                                        : 'Add this line to favourites'
+                                  }
+                                >
+                                  <IconButton
+                                    size='small'
+                                    className={classes.actionIconButton}
+                                    disabled={isLocked}
+                                    onClick={() =>
+                                      updateLine(line.id, { favourited: !line.favourited })
+                                    }
+                                  >
+                                    <BookmarkIcon
+                                      sx={{
+                                        fontSize: '1rem',
+                                        color: line.favourited ? theme_success : undefined,
+                                      }}
+                                    />
+                                  </IconButton>
+                                </Tooltip>
+
+                                {/* Delete: remove just this line. Approved lines
                                   are locked, and the last remaining line is
                                   protected so the table can never be emptied
                                   via the row trash button. */}
-                              <Tooltip
-                                title={
-                                  isLocked
-                                    ? 'This line is locked — withdraw the sheet to remove'
-                                    : lines.length <= 1
-                                      ? 'Keep at least one timesheet line'
-                                      : 'Remove this line'
-                                }
-                              >
-                                <IconButton
-                                  size='small'
-                                  className={classes.actionIconButton}
-                                  disabled={isLocked || lines.length <= 1}
-                                  onClick={() => handleDeleteLine(line.id)}
+                                <Tooltip
+                                  title={
+                                    isLocked
+                                      ? 'This line is locked — withdraw the sheet to remove'
+                                      : lines.length <= 1
+                                        ? 'Keep at least one timesheet line'
+                                        : 'Remove this line'
+                                  }
                                 >
-                                  <DeleteIcon sx={{ fontSize: '1rem' }} />
-                                </IconButton>
-                              </Tooltip>
-                            </Stack>
-                          </TableCell>
+                                  <IconButton
+                                    size='small'
+                                    className={classes.actionIconButton}
+                                    disabled={isLocked || lines.length <= 1}
+                                    onClick={() => handleDeleteLine(line.id)}
+                                  >
+                                    <DeleteIcon sx={{ fontSize: '1rem' }} />
+                                  </IconButton>
+                                </Tooltip>
+                              </Stack>
+                            </TableCell>
                           </TableRow>
 
                           {/* Comment indicators as their own row: one compact
@@ -3214,8 +3210,7 @@ const Timesheet = () => {
                                           cursor: isLocked ? 'default' : 'pointer',
                                         }}
                                         onClick={() =>
-                                          !isLocked &&
-                                          openDayNoteDialog(line.id, d.key, 'external')
+                                          !isLocked && openDayNoteDialog(line.id, d.key, 'external')
                                         }
                                       />
                                     </Tooltip>
@@ -3227,8 +3222,7 @@ const Timesheet = () => {
                                           cursor: isLocked ? 'default' : 'pointer',
                                         }}
                                         onClick={() =>
-                                          !isLocked &&
-                                          openDayNoteDialog(line.id, d.key, 'internal')
+                                          !isLocked && openDayNoteDialog(line.id, d.key, 'internal')
                                         }
                                       />
                                     </Tooltip>
@@ -3612,7 +3606,7 @@ const Timesheet = () => {
           const dl = lines.find((l) => l.id === dayNoteDialog.lineId);
           if (!dl) return null;
           const day = dayNoteDialog.dayKey;
-          const kind = dayNoteDialog.kind;
+          const { kind } = dayNoteDialog;
           const value =
             kind === 'external'
               ? (dl.dayExternalNotes?.[day] ?? '')

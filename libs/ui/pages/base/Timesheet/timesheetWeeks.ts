@@ -18,12 +18,10 @@ export const addDaysIso = (iso: string, days: number): string => {
 };
 
 /** The API Monday (ISO) of the band whose Saturday start is `bandStart`. */
-export const apiWeekMondayFromBandStart = (bandStart: string): string =>
-  addDaysIso(bandStart, 2);
+export const apiWeekMondayFromBandStart = (bandStart: string): string => addDaysIso(bandStart, 2);
 
 /** The band's Friday (ISO) for a band whose Saturday start is `bandStart`. */
-export const bandFridayFromBandStart = (bandStart: string): string =>
-  addDaysIso(bandStart, 6);
+export const bandFridayFromBandStart = (bandStart: string): string => addDaysIso(bandStart, 6);
 
 /** True when an ISO date lands on a Monday. Current-format `weekStart`
  *  values are always the band's Saturday, so a Monday unambiguously marks a
@@ -37,9 +35,7 @@ export const isApiMonday = (iso: string): boolean => {
  *  current links carry the band Saturday (+2), legacy links already
  *  carry the API Monday. */
 export const apiMondayFromUrlWeekStart = (urlWeekStart: string): string =>
-  isApiMonday(urlWeekStart)
-    ? urlWeekStart
-    : apiWeekMondayFromBandStart(urlWeekStart);
+  isApiMonday(urlWeekStart) ? urlWeekStart : apiWeekMondayFromBandStart(urlWeekStart);
 
 /** "YYYY-MM-DD" ISO string from a local Date (no timezone shifting). */
 export const toIsoDate = (d: Date): string => {

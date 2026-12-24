@@ -26,60 +26,68 @@ export class DashboardRepository extends BaseRepository<
 
   /* ── Actions ── */
   async getActions(): Promise<DashboardItemResponseDto[]> {
-    return this.prisma.userDashboardItem.findMany({
-      orderBy: { order: 'asc' },
-    }).then((rows) =>
-      rows.map((r) => ({
-        id: r.id,
-        title: r.title,
-        subtitle: r.subtitle,
-        disabled: r.disabled,
-      })),
-    );
+    return this.prisma.userDashboardItem
+      .findMany({
+        orderBy: { order: 'asc' },
+      })
+      .then((rows) =>
+        rows.map((r) => ({
+          id: r.id,
+          title: r.title,
+          subtitle: r.subtitle,
+          disabled: r.disabled,
+        })),
+      );
   }
 
   /* ── Approvals ── */
   async getApprovals(): Promise<DashboardApprovalResponseDto[]> {
-    return this.prisma.userApprovalItem.findMany({
-      orderBy: { order: 'asc' },
-    }).then((rows) =>
-      rows.map((r) => ({
-        id: r.id,
-        label: r.label,
-        icon: r.icon,
-        count: r.count,
-      })),
-    );
+    return this.prisma.userApprovalItem
+      .findMany({
+        orderBy: { order: 'asc' },
+      })
+      .then((rows) =>
+        rows.map((r) => ({
+          id: r.id,
+          label: r.label,
+          icon: r.icon,
+          count: r.count,
+        })),
+      );
   }
 
   /* ── Events ── */
   async getEvents(): Promise<DashboardEventResponseDto[]> {
-    return this.prisma.userEvent.findMany({
-      orderBy: { order: 'asc' },
-    }).then((rows) =>
-      rows.map((r) => ({
-        id: r.id,
-        day: r.day,
-        month: r.month,
-        title: r.title,
-        subtitle: r.subtitle,
-      })),
-    );
+    return this.prisma.userEvent
+      .findMany({
+        orderBy: { order: 'asc' },
+      })
+      .then((rows) =>
+        rows.map((r) => ({
+          id: r.id,
+          day: r.day,
+          month: r.month,
+          title: r.title,
+          subtitle: r.subtitle,
+        })),
+      );
   }
 
   /* ── Holidays ── */
   async getHolidays(): Promise<DashboardHolidayResponseDto[]> {
-    return this.prisma.userHoliday.findMany({
-      orderBy: { order: 'asc' },
-    }).then((rows) =>
-      rows.map((r) => ({
-        id: r.id,
-        day: r.day,
-        month: r.month,
-        title: r.title,
-        note: r.note,
-      })),
-    );
+    return this.prisma.userHoliday
+      .findMany({
+        orderBy: { order: 'asc' },
+      })
+      .then((rows) =>
+        rows.map((r) => ({
+          id: r.id,
+          day: r.day,
+          month: r.month,
+          title: r.title,
+          note: r.note,
+        })),
+      );
   }
 
   /* ── Calendar statuses for a given month/year ── */

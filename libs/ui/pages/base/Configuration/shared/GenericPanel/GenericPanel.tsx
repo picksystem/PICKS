@@ -792,11 +792,8 @@ const PanelContent = memo(
                   )}
                 </>
               )}
-              {selectedToolbarExtra ? (
-                /* The leave table's custom row actions replace the whole
-                   toolbar group — no default Clear alongside them. */
-                null
-              ) : (
+              {selectedToolbarExtra /* The leave table's custom row actions replace the whole
+                   toolbar group — no default Clear alongside them. */ ? null : (
                 <Button
                   size='small'
                   variant='outlined'

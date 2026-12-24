@@ -1,5 +1,13 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Box, Modal, Typography, TextField, List, ListItem, ListItemText } from '../../../../components';
+import {
+  Box,
+  Modal,
+  Typography,
+  TextField,
+  List,
+  ListItem,
+  ListItemText,
+} from '../../../../components';
 import { constants } from '@serviceops/utils';
 import { TicketEntity } from '../types/ticketDetail.types';
 import SearchIcon from '@mui/icons-material/Search';
@@ -147,10 +155,7 @@ const DuplicateSearchDialog = ({
             </Typography>
           )
         ) : (
-          <Typography
-            variant='body2'
-            sx={{ color: 'text.secondary', textAlign: 'center', py: 4 }}
-          >
+          <Typography variant='body2' sx={{ color: 'text.secondary', textAlign: 'center', py: 4 }}>
             Type a title above to search for duplicates.
           </Typography>
         )}

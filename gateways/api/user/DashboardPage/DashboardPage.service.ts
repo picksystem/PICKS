@@ -1,9 +1,6 @@
 import { BaseService } from '@serviceops/core/service';
 import { DashboardPageRepository } from './DashboardPage.repository';
-import {
-  CreateDashboardPageDto,
-  DashboardPageResponseDto,
-} from './DashboardPage.dto';
+import { CreateDashboardPageDto, DashboardPageResponseDto } from './DashboardPage.dto';
 
 /**
  * Service for user dashboard pages (the `UserDashboard` table).

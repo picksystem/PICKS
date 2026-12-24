@@ -88,9 +88,7 @@ export const WIDGET_START_OPTIONS: IWidgetOption[] = [
  * currently reports on Tickets only — the rest of the catalog is re-enabled
  * per record type as support is added (filter fields, metrics, …).
  */
-export const ENTITY_OPTIONS: IWidgetOption[] = [
-  { value: 'tickets', label: 'Tickets' },
-];
+export const ENTITY_OPTIONS: IWidgetOption[] = [{ value: 'tickets', label: 'Tickets' }];
 
 /** "Widget Type" options (step 1). */
 export const WIDGET_TYPE_OPTIONS: IWidgetOption[] = [
@@ -109,9 +107,15 @@ export interface IShowMeOption extends IWidgetOption {}
 
 export const SEE_ME_OPTIONS: IShowMeOption[] = [
   { value: 'revenueLastMonth', label: 'Show me my total revenue billed last month' },
-  { value: 'pendingRevenue6Months', label: 'Show me my forecasted pending revenue for the next 6 months' },
+  {
+    value: 'pendingRevenue6Months',
+    label: 'Show me my forecasted pending revenue for the next 6 months',
+  },
   { value: 'contractsExpiringSoon', label: 'Show me contracts expiring soon' },
-  { value: 'assetsWithoutContract', label: 'Show me assets not associated with a Contract/Service' },
+  {
+    value: 'assetsWithoutContract',
+    label: 'Show me assets not associated with a Contract/Service',
+  },
   {
     value: 'subscriptionsExpiringByCustomer',
     label: 'Show me my subscriptions expiring within a set number of days, by type of customer',
@@ -121,8 +125,14 @@ export const SEE_ME_OPTIONS: IShowMeOption[] = [
     label: 'Show me tickets in a sweets Action item (Customer Note Added, Escalated, etc.)',
   },
   { value: 'unassignedTickets', label: 'Show me unassigned tickets' },
-  { value: 'slaBreaching', label: 'Show me tickets close to breaching SLA or that have breached SLA' },
-  { value: 'openTicketsByPriority', label: 'Show me open tickets by priority including Due Date and Ticket Age' },
+  {
+    value: 'slaBreaching',
+    label: 'Show me tickets close to breaching SLA or that have breached SLA',
+  },
+  {
+    value: 'openTicketsByPriority',
+    label: 'Show me open tickets by priority including Due Date and Ticket Age',
+  },
   { value: 'slaAvgDuration', label: 'Show me the average-duration of completed tickets by SLA' },
   {
     value: 'ticketsCreatedClosedRange',
@@ -350,7 +360,8 @@ export const SHOW_ME_PRESETS: Record<string, IShowMePreset> = {
   pipelineByPriority: {
     config: {
       name: 'Active Pipeline Opportunities by Priority',
-      description: 'Active opportunities in my sales pipeline for a specific date range, by priority',
+      description:
+        'Active opportunities in my sales pipeline for a specific date range, by priority',
       reportOn: 'count',
       seeReportOn: 'count',
       groupBy: 'priority',
@@ -392,10 +403,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'all-alerts-by-manufacturer',
     label: 'All Alerts by Manufacturer (Last 90 Days)',
     icon: 'developerBoard',
-    description: 'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
+    description:
+      'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
     config: {
       name: 'All Alerts by Manufacturer (Last 90 Days)',
-      description: 'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
+      description:
+        'Which manufacturers’ devices are the most problematic? RMM alert tickets by manufacturer.',
       reportOn: 'count',
       seeReportOn: 'count',
       groupBy: 'product',
@@ -407,10 +420,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'avg-duration-by-sla',
     label: 'Average Duration of Completed Tickets by SLA',
     icon: 'speed',
-    description: 'The average hours worked on completed tickets resolved within the defined SLA window.',
+    description:
+      'The average hours worked on completed tickets resolved within the defined SLA window.',
     config: {
       name: 'Average Duration of Completed Tickets by SLA',
-      description: 'The average hours worked on completed tickets resolved within the defined SLA window.',
+      description:
+        'The average hours worked on completed tickets resolved within the defined SLA window.',
       reportOn: 'resolvedHours',
       seeReportOn: 'average',
       groupBy: 'slaPausedNextEvent',
@@ -422,10 +437,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'avg-hours-by-month',
     label: 'Avg Hours Worked per Completed Ticket (by Month)',
     icon: 'calendarMonth',
-    description: 'Are service completions trending faster? Average hours worked per completed ticket by month.',
+    description:
+      'Are service completions trending faster? Average hours worked per completed ticket by month.',
     config: {
       name: 'Avg Hours Worked per Completed Ticket (by Month)',
-      description: 'Are service completions trending faster? Average hours worked per completed ticket by month.',
+      description:
+        'Are service completions trending faster? Average hours worked per completed ticket by month.',
       reportOn: 'hoursBilled',
       seeReportOn: 'average',
       groupBy: 'dueDate',
@@ -437,10 +454,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'avg-hours-by-queue',
     label: 'Avg Hours Worked per Completed Ticket (by Queue)',
     icon: 'viewList',
-    description: 'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
+    description:
+      'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
     config: {
       name: 'Avg Hours Worked per Completed Ticket (by Queue)',
-      description: 'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
+      description:
+        'Which queues contain the most time-consuming tickets? Average hours worked per queue.',
       reportOn: 'hoursBilled',
       seeReportOn: 'average',
       groupBy: 'queue',
@@ -484,10 +503,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'thermometer-rating',
     label: 'Count of Tickets with Service Thermometer Rating',
     icon: 'thermostat',
-    description: 'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
+    description:
+      'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
     config: {
       name: 'Count of Tickets with Service Thermometer Rating',
-      description: 'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
+      description:
+        'Gauge showing count of tickets with negative, neutral and positive ratings over the last 30 days.',
       reportOn: 'surveyScore',
       seeReportOn: 'average',
       groupBy: 'status',
@@ -499,10 +520,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'created-vs-completed',
     label: 'Created vs Completed Alerts (Last 7 Days)',
     icon: 'queryStats',
-    description: 'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
+    description:
+      'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
     config: {
       name: 'Created vs Completed Alerts (Last 7 Days)',
-      description: 'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
+      description:
+        'A look at the number of RMM alert tickets created vs. completed over the last 7 days.',
       reportOn: 'count',
       alsoReportOn: 'resolutionPlanHours',
       seeReportOn: 'count',
@@ -516,10 +539,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'datto-alerts-by-os',
     label: 'Datto Alerts By Device OS Version',
     icon: 'laptopWindows',
-    description: 'Which Datto alerts are open and what are the OS versions of the associated devices.',
+    description:
+      'Which Datto alerts are open and what are the OS versions of the associated devices.',
     config: {
       name: 'Datto Alerts By Device OS Version',
-      description: 'Which Datto alerts are open and what are the OS versions of the associated devices.',
+      description:
+        'Which Datto alerts are open and what are the OS versions of the associated devices.',
       reportOn: 'count',
       seeReportOn: 'count',
       groupBy: 'product',
@@ -531,10 +556,12 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     value: 'datto-alerts-by-priority',
     label: 'Datto Alerts by Priority',
     icon: 'flag',
-    description: 'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
+    description:
+      'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
     config: {
       name: 'Datto Alerts by Priority',
-      description: 'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
+      description:
+        'How urgent are your open alert tickets? Distribution of open Datto alert tickets by priority.',
       reportOn: 'count',
       seeReportOn: 'count',
       groupBy: 'priority',
@@ -549,7 +576,8 @@ export const WIDGET_LIBRARY_PRESETS: IWidgetLibraryPreset[] = [
     description: 'What products have been generating Datto alerts and how many alerts by product.',
     config: {
       name: 'Datto Alerts by Product',
-      description: 'What products have been generating Datto alerts and how many alerts by product.',
+      description:
+        'What products have been generating Datto alerts and how many alerts by product.',
       reportOn: 'count',
       seeReportOn: 'count',
       groupBy: 'product',

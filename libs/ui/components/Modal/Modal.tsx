@@ -75,11 +75,7 @@ const Modal: React.FC<DSModalProps> = ({
               <Box
                 component='h2'
                 className={classes.title}
-                sx={
-                  headerTextColor
-                    ? { color: headerTextColor }
-                    : undefined
-                }
+                sx={headerTextColor ? { color: headerTextColor } : undefined}
               >
                 {title}
               </Box>

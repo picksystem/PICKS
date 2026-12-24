@@ -78,7 +78,7 @@ export function sessionCookieSettings(req: Request): {
     const secure = override === 'true';
     return { secure, sameSite: secure ? 'none' : 'lax' };
   }
-  const secure = req.secure; // respects X-Forwarded-Proto when session proxy:true
+  const { secure } = req; // respects X-Forwarded-Proto when session proxy:true
   return { secure, sameSite: secure ? 'none' : 'lax' };
 }
 

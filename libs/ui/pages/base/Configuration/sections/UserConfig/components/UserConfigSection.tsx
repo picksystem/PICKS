@@ -63,15 +63,14 @@ const UserConfigSection = () => {
   // Listen for tab-switch events from the sidebar
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
+      const { detail } = e as CustomEvent;
       console.log('[UserConfigSection] ← config:switch-tab event received:', detail);
       if (detail?.tab) {
         setActiveView(detail.tab);
       }
     };
     window.addEventListener('config:switch-tab', handler as EventListener);
-    return () =>
-      window.removeEventListener('config:switch-tab', handler as EventListener);
+    return () => window.removeEventListener('config:switch-tab', handler as EventListener);
   }, []);
 
   const [workLocations, setWorkLocations] = useState<IConfigWorkLocation[]>([]);

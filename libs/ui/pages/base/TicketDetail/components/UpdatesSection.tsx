@@ -1428,9 +1428,7 @@ const TimeEntryCard = ({
           {/* Row 4: External comment — blue badge */}
           {entry.externalComment && (
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, pl: '44px', pt: 0.75 }}>
-              <Typography sx={{ ...timeEntryRowLabelSx, color: '#1d4ed8' }}>
-                External:
-              </Typography>
+              <Typography sx={{ ...timeEntryRowLabelSx, color: '#1d4ed8' }}>External:</Typography>
               <Typography sx={timeEntryRowValueSx}>{entry.externalComment}</Typography>
             </Box>
           )}
@@ -1438,9 +1436,7 @@ const TimeEntryCard = ({
           {/* Row 5: Internal comment — amber badge */}
           {entry.internalComment && (
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, pl: '44px', pt: 0.5 }}>
-              <Typography sx={{ ...timeEntryRowLabelSx, color: '#d97706' }}>
-                Internal:
-              </Typography>
+              <Typography sx={{ ...timeEntryRowLabelSx, color: '#d97706' }}>Internal:</Typography>
               <Typography sx={timeEntryRowValueSx}>{entry.internalComment}</Typography>
             </Box>
           )}
@@ -2782,9 +2778,10 @@ const UpdatesSection = ({
         }
 
         // Sort by timestamp descending (newest first), but pinned items always come first
-        const isPinnedItem = (
-          item: { kind: string; item: IIncidentComment | ActivityCard | TimeEntryCardData },
-        ) => {
+        const isPinnedItem = (item: {
+          kind: string;
+          item: IIncidentComment | ActivityCard | TimeEntryCardData;
+        }) => {
           if (item.kind === 'comment')
             return getCommentPinState((item.item as IIncidentComment).id);
           const act = item.item as TimeEntryCardData;

@@ -27,11 +27,7 @@ import {
 } from './data/timesheetDashboard.data';
 import dayjs from 'dayjs';
 import CreateLeaveModal from './CreateLeaveModal';
-import {
-  apiWeekForDate,
-  bandFridayFromBandStart,
-  toIsoDate,
-} from '../Timesheet/timesheetWeeks';
+import { apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
 import {
   useGetLeaveBalanceQuery,
   useGetLeaveRequestsQuery,
@@ -353,7 +349,9 @@ const TimesheetDashboard = () => {
     /* week[0] is the row's Saturday (Saturday-first grid) — the band start
        itself, with Friday six days later. */
     const bandStart = toIsoDate(new Date(week[0].year, week[0].monthIndex, week[0].day));
-    navigateToPath(`${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`);
+    navigateToPath(
+      `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
+    );
   };
 
   /* ── Shared day look ── */
@@ -459,7 +457,13 @@ const TimesheetDashboard = () => {
     if (!canApplyLeave) return cellContent;
 
     return (
-      <Tooltip title='click and Apply for leave' placement='top' arrow enterDelay={200} leaveDelay={100}>
+      <Tooltip
+        title='click and Apply for leave'
+        placement='top'
+        arrow
+        enterDelay={200}
+        leaveDelay={100}
+      >
         <Box sx={{ display: 'inline-block', cursor: 'pointer' }}>{cellContent}</Box>
       </Tooltip>
     );

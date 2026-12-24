@@ -136,7 +136,14 @@ interface CreateLeaveModalProps {
  * Posts a new leave request via /api/user/leave/requests and refreshes the
  * caller's data.
  */
-const CreateLeaveModal = ({ open, onClose, onSuccess, leaveTypes, initialStartDate, initialEndDate }: CreateLeaveModalProps) => {
+const CreateLeaveModal = ({
+  open,
+  onClose,
+  onSuccess,
+  leaveTypes,
+  initialStartDate,
+  initialEndDate,
+}: CreateLeaveModalProps) => {
   const [leaveType, setLeaveType] = useState('');
   const [typeInput, setTypeInput] = useState('');
   const [typeOptionsOpen, setTypeOptionsOpen] = useState(false);

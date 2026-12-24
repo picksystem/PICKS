@@ -232,7 +232,15 @@ describe('DataTable Component', () => {
 
   it('shows selected count when rows are selected (with a bulk action)', () => {
     const onDelete = jest.fn();
-    render(<DataTable columns={mockColumns} data={mockData} rowKey='id' selectable onDelete={onDelete} />);
+    render(
+      <DataTable
+        columns={mockColumns}
+        data={mockData}
+        rowKey='id'
+        selectable
+        onDelete={onDelete}
+      />,
+    );
 
     const checkboxes = screen.getAllByRole('checkbox');
     fireEvent.click(checkboxes[1]);

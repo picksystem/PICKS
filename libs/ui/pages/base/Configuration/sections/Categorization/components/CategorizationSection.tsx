@@ -72,15 +72,14 @@ const CategorizationSection = ({
   // Listen for tab-switch events from the sidebar
   useEffect(() => {
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent).detail;
+      const { detail } = e as CustomEvent;
       console.log('[CategorizationSection] ← config:switch-tab event received:', detail);
       if (detail?.tab) {
         setActiveView(detail.tab);
       }
     };
     window.addEventListener('config:switch-tab', handler as EventListener);
-    return () =>
-      window.removeEventListener('config:switch-tab', handler as EventListener);
+    return () => window.removeEventListener('config:switch-tab', handler as EventListener);
   }, []);
   const [businessCategories, setBusinessCategories] = useState<IConfigBusinessCategory[]>([]);
   const [serviceLines, setServiceLines] = useState<IConfigServiceLine[]>([]);

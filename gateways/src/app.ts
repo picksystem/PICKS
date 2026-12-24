@@ -58,7 +58,6 @@ export function createApp({ ticketRouter }: AppDeps = {}): express.Application {
   // A missing/empty CORS_ORIGIN means any cross-origin frontend will be
   // blocked by the browser — warn loudly at boot so it isn't a silent 401.
   if (!process.env.CORS_ORIGIN?.trim()) {
-    // eslint-disable-next-line no-console
     console.warn(
       '[startup] CORS_ORIGIN is not set — cross-origin browsers will be blocked ' +
         'from sending the session cookie. Set e.g. ' +
@@ -158,7 +157,11 @@ export function createApp({ ticketRouter }: AppDeps = {}): express.Application {
       { mount: '/api/auth', router: authRoutes },
       { mount: `/api/${ADMIN_PATHS.ADMIN}`, router: adminRouter, requiresAuth: true },
       { mount: `/api/${USER_PATHS.USER}`, router: userRoutes, requiresAuth: true },
-      { mount: `/api/${CONSULTANT_PATHS.CONSULTANT}`, router: consultantRoutes, requiresAuth: true },
+      {
+        mount: `/api/${CONSULTANT_PATHS.CONSULTANT}`,
+        router: consultantRoutes,
+        requiresAuth: true,
+      },
     ]);
   }
 

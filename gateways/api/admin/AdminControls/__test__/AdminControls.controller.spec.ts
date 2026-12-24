@@ -114,11 +114,11 @@ describe('AdminControlsController', () => {
       body: Record<string, unknown>,
       existingRow: Record<string, unknown> | null = null,
     ): Promise<{
-        sent: unknown;
-        create: Spy;
-        update: Spy;
-        findFirst: Spy;
-      }> {
+      sent: unknown;
+      create: Spy;
+      update: Spy;
+      findFirst: Spy;
+    }> {
       const row = { id: 3, ...body };
       prisma.adminControls.findFirst.mockResolvedValue(existingRow ? { id: 3 } : null);
       prisma.adminControls.create.mockImplementation((arg: unknown) => Promise.resolve(row));
@@ -145,7 +145,10 @@ describe('AdminControlsController', () => {
     });
 
     it('includes every provided field in the payload (update path, existing row)', async () => {
-      const { sent, create, update } = await runUpdate({ ...ALL_FIELDS }, { id: 3, theme: 'light' });
+      const { sent, create, update } = await runUpdate(
+        { ...ALL_FIELDS },
+        { id: 3, theme: 'light' },
+      );
 
       expect(create).not.toHaveBeenCalled();
       expect(update).toHaveBeenCalledTimes(1);

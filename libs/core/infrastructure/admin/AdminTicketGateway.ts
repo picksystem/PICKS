@@ -218,7 +218,9 @@ export class AdminTicketGateway {
       ...(data.status !== undefined && { status: data.status }),
       ...(data.isInternal !== undefined && { isInternal: data.isInternal }),
       ...(data.isSelfNote !== undefined && { isSelfNote: data.isSelfNote }),
-      ...(data.notifyAssigneesOnly !== undefined && { notifyAssigneesOnly: data.notifyAssigneesOnly }),
+      ...(data.notifyAssigneesOnly !== undefined && {
+        notifyAssigneesOnly: data.notifyAssigneesOnly,
+      }),
       updatedAt: new Date(),
     };
     const comment = await this.prisma.adminTicketComment.update({
@@ -300,7 +302,8 @@ export class AdminTicketGateway {
     if (data.category !== undefined) resolutionData.category = data.category;
     if (data.subCategory !== undefined) resolutionData.subCategory = data.subCategory;
     if (data.rootCause !== undefined) resolutionData.rootCause = data.rootCause;
-    if (data.workaroundIdentified !== undefined) resolutionData.workaroundIdentified = data.workaroundIdentified;
+    if (data.workaroundIdentified !== undefined)
+      resolutionData.workaroundIdentified = data.workaroundIdentified;
     if (data.workaround !== undefined) resolutionData.workaround = data.workaround;
     if (data.rootCauseId !== undefined) resolutionData.rootCauseId = data.rootCauseId;
     if (data.workaroundId !== undefined) resolutionData.workaroundId = data.workaroundId;

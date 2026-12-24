@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Box, Typography, IconButton, PageHeader, Tooltip, Button, Loader } from '../../../components';
+import {
+  Box,
+  Typography,
+  IconButton,
+  PageHeader,
+  Tooltip,
+  Button,
+  Loader,
+} from '../../../components';
 import { Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
@@ -365,7 +373,9 @@ const TimesheetCalendar = () => {
           </Tooltip>
           <Tooltip
             title={
-              disabled ? 'No entries available before October 2026' : "Add this week's timesheet entry"
+              disabled
+                ? 'No entries available before October 2026'
+                : "Add this week's timesheet entry"
             }
             placement='right'
             arrow
@@ -406,7 +416,11 @@ const TimesheetCalendar = () => {
 
   /* A month block is dimmed when neither its name nor any in-month day
      matches the active search. */
-  const monthBlockDimmed = (monthIndex: number, weeks: CalendarMonthDay[][], y: number): boolean => {
+  const monthBlockDimmed = (
+    monthIndex: number,
+    weeks: CalendarMonthDay[][],
+    y: number,
+  ): boolean => {
     if (!hasSearch) return false;
     const words = search.trim().toLowerCase().split(/\s+/);
     const nameFacets = [

@@ -1,10 +1,7 @@
 import { DayStatus, TimesheetDay, CalendarDetailViewMode } from '../types/timesheetCalendar.types';
 /* Tracked times come from the dashboard's single source of truth so the
    page and the card never disagree about what a status means. */
-import {
-  timesFor,
-  buildMonthDays,
-} from '../../TimesheetDashboard/data/timesheetDashboard.data';
+import { timesFor, buildMonthDays } from '../../TimesheetDashboard/data/timesheetDashboard.data';
 
 /**
  * The Calendar Details page shows a whole year as twelve month blocks laid

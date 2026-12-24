@@ -57,8 +57,7 @@ export const WidgetSearchableMultiField = ({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const blurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const labelFor = (v: string) =>
-    String(options.find((o) => String(o.value) === v)?.label ?? v);
+  const labelFor = (v: string) => String(options.find((o) => String(o.value) === v)?.label ?? v);
 
   // When not actively typing, the input mirrors the stored selection (comma
   // joined). Typing switches it to a free-text filter.
@@ -245,8 +244,7 @@ export const WidgetSearchableSelect = ({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const blurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const labelFor = (v: string) =>
-    String(options.find((o) => String(o.value) === v)?.label ?? v);
+  const labelFor = (v: string) => String(options.find((o) => String(o.value) === v)?.label ?? v);
 
   // Keep the input in sync when the stored value changes (dialog reset, preset
   // applied, etc.). Deps are [value] only: a free-text filter changes `input`
@@ -409,8 +407,7 @@ export const WidgetSearchableMultiSelect = ({
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState(false);
 
-  const labelFor = (v: string) =>
-    String(options.find((o) => String(o.value) === v)?.label ?? v);
+  const labelFor = (v: string) => String(options.find((o) => String(o.value) === v)?.label ?? v);
   const filtered = filter
     ? options.filter((o) => o.label.toLowerCase().includes(filter.toLowerCase()))
     : options;
@@ -464,9 +461,7 @@ export const WidgetSearchableMultiSelect = ({
             ))}
           </div>
         ) : (
-          <span className={classes.valuePickerPlaceholder}>
-            {disabled ? '' : placeholder}
-          </span>
+          <span className={classes.valuePickerPlaceholder}>{disabled ? '' : placeholder}</span>
         )}
       </div>
       {open && !disabled && (

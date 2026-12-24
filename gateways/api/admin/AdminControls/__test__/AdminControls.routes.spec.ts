@@ -26,9 +26,9 @@ jest.mock('@serviceops/database', () => ({
 
 // Re-import the stubbed modules so we can compare the router's layers by
 // reference against what the module under test actually received.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { requireAdmin } = require('@serviceops/middleware');
-// eslint-disable-next-line @typescript-eslint/no-var-requires
+
 const { prisma } = require('@serviceops/database');
 
 // Imported AFTER the mocks so the module under test is built against them.
@@ -53,7 +53,7 @@ function routeLayers(router: any, method: string): ExpressLayer[] {
 }
 
 /** The ordered sub-layers (middleware chain) attached to a route layer. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 function subLayers(layer: ExpressLayer): ExpressLayer[] {
   // Each sub-layer is an express Layer: { handle, name, ... }.
   return (layer.route?.stack ?? []) as ExpressLayer[];
@@ -99,7 +99,7 @@ describe('AdminControls router', () => {
     expect(subs).toHaveLength(2);
     // The guard must be the mocked requireAdmin itself (same module ref),
     // positioned before the controller handler.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     expect(subs[0].handle).toBe(requireAdmin);
     expect(subs[1].handle).toBeInstanceOf(Function);
     expect(subs[1].handle).not.toBe(requireAdmin); // second layer is the handler, not the guard
@@ -112,12 +112,12 @@ describe('AdminControls router', () => {
     // Express's Route.dispatch reads req.method to match the layer's method,
     // so the fake req must carry a real method.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const dispatch = (layer.handle as any) as (req: unknown, res: unknown, next: unknown) => void;
+    const dispatch = layer.handle as any as (req: unknown, res: unknown, next: unknown) => void;
     await dispatch({ method: 'GET' } as never, res, next);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((prisma.adminControls.findFirst as any).mock.calls.length).toBe(1);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     expect(res.json).toHaveBeenCalledWith({ data: { id: 1 }, message: 'Admin controls retrieved' });
   });
 
@@ -134,24 +134,24 @@ describe('AdminControls router', () => {
     };
 
     // 1) Guard runs first: it must forward to next() to reach the handler.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     await (guard.handle as RequestHandler)({ method: 'PUT' } as never, res, next as never);
     expect(nextCalled).toBe(1);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     expect(requireAdmin).toHaveBeenCalledTimes(1);
 
     // 2) Handler runs next with the forwarded next().
     const body = { theme: 'dark', updatedBy: 5 };
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+
     await (update.handle as RequestHandler)({ method: 'PUT', body } as never, res, next as never);
 
     // Existing row (findFirst → {id:1}) → update path, not create.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((prisma.adminControls.update as any)).toHaveBeenCalledTimes(1);
+    expect(prisma.adminControls.update as any).toHaveBeenCalledTimes(1);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((prisma.adminControls.create as any)).not.toHaveBeenCalled();
+    expect(prisma.adminControls.create as any).not.toHaveBeenCalled();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((prisma.adminControls.update as any)).toHaveBeenCalledWith({
+    expect(prisma.adminControls.update as any).toHaveBeenCalledWith({
       where: { id: 1 },
       data: { theme: 'dark', updatedBy: 5 },
     });

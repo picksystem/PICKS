@@ -29,7 +29,12 @@ function buildSpec(entries: Entry[], serverUrl?: string): Record<string, unknown
     for (const layer of router.stack as unknown as Layer[]) {
       // Sub-routers are mounted via router.use(path, subRouter) — the
       // layer's handle IS the sub-router and layer.path is the mount.
-      if (!layer.route && layer.handle && typeof layer.handle === 'function' && (layer.handle as Router).stack) {
+      if (
+        !layer.route &&
+        layer.handle &&
+        typeof layer.handle === 'function' &&
+        (layer.handle as Router).stack
+      ) {
         const sub = layer.handle as Router;
         walk(mount + (layer.path || ''), sub, requiresAuth);
         continue;

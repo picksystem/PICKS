@@ -144,7 +144,11 @@ const TicketSearchDialog = ({
                     <ListItemText
                       primary={
                         <Box
-                          sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                          }}
                         >
                           <Typography variant='body2' sx={{ fontWeight: 600 }}>
                             {t.number}
