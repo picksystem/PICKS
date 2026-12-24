@@ -3,7 +3,6 @@
   "compilerOptions": {
     "ignoreDeprecations": "5.0",
     "rootDir": ".",
-    "baseUrl": ".",
     "sourceMap": true,
     "moduleResolution": "bundler",
     "allowJs": true,
@@ -20,6 +19,15 @@
     "jsx": "react-jsx",
     "typeRoots": ["./node_modules/@types", "./typings"],
     "paths": {
+      // Bare top-level folder imports (e.g. `libs/core/...`) that previously
+      // resolved via the `baseUrl: "."` fallback. Without `baseUrl` (dropped
+      // for TS 6/7 compatibility), these need explicit path entries. Since
+      // TS 5.0, `paths` resolve relative to the declaring tsconfig, so
+      // `./libs/*` here maps to `<repo>/libs/*`.
+      "libs/*": ["./libs/*"],
+      "gateways/*": ["./gateways/*"],
+      "web/*": ["./web/*"],
+      "tools/*": ["./tools/*"],
       "@serviceops/component": ["./libs/ui/components/index.ts"],
       "@serviceops/component/*": ["./libs/ui/components/*"],
       "@serviceops/theme": ["./libs/theme/index.ts"],
