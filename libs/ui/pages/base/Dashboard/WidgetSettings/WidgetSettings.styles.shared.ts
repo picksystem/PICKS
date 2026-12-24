@@ -184,6 +184,16 @@ export const getWidgetSettingsStyles = (theme: Theme): Record<string, CSSObject>
     display: 'block',
   },
 
+  // Caption above a labelled multi-select trigger (the step-1 "Ticket type(s)"
+  // field, which sits outside the labelless filter rows).
+  multiSelectLabel: {
+    fontSize: '0.72rem',
+    color: theme.palette.text.secondary,
+    marginLeft: 4,
+    marginBottom: 3,
+    display: 'block',
+  },
+
   // ── Filter value picker (a Select-shaped trigger box holding the chips) ──
   valuePicker: {
     width: '100%',

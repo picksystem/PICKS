@@ -56,6 +56,25 @@ export const SEE_OPTIONS: IWidgetOption[] = [
   { value: 'min', label: 'Minimum' },
 ];
 
+/**
+ * Report-on metrics that are inherently *counts* — for these, "How do you want
+ * to see it?" offers only "Count" (summing/averaging a count is meaningless).
+ * The wizard restricts the see-options list when one of these is selected.
+ */
+export const COUNT_ONLY_REPORT_ONS: string[] = [
+  'count',
+  'countRecurring',
+  'countNonRecurring',
+  'createdTicketCountLast7Days',
+  'completedTicketCountLast7Days',
+  'unassignedRecurring',
+  'unassignedNonRecurring',
+  'reopened',
+];
+
+export const isCountOnlyReportOn = (value: string): boolean =>
+  Boolean(value) && COUNT_ONLY_REPORT_ONS.includes(value);
+
 /** "What do you want to do?" radio options (wizard step 1). */
 export const WIDGET_START_OPTIONS: IWidgetOption[] = [
   { value: 'new', label: 'Start with a new widget' },
@@ -64,36 +83,13 @@ export const WIDGET_START_OPTIONS: IWidgetOption[] = [
   { value: 'showMe', label: 'Show me…' },
 ];
 
-/** "Entity" options (record type the widget reports on; step 1). */
+/**
+ * "Entity" options (record type the widget reports on; step 1). The wizard
+ * currently reports on Tickets only — the rest of the catalog is re-enabled
+ * per record type as support is added (filter fields, metrics, …).
+ */
 export const ENTITY_OPTIONS: IWidgetOption[] = [
-  { value: 'clients', label: 'Clients' },
-  { value: 'contracts', label: 'Contracts' },
-  { value: 'dashboardPages', label: 'Dashboard Pages' },
-  { value: 'dailyAlerts', label: 'Daily Alerts' },
-  { value: 'installedProducts', label: 'Installed Products' },
-  { value: 'inventoryProducts', label: 'Inventory Products' },
-  { value: 'invoiceItems', label: 'Invoice Items' },
-  { value: 'invoices', label: 'Invoices' },
-  { value: 'milestones', label: 'Milestones' },
-  { value: 'miscellaneous', label: 'Miscellaneous' },
-  { value: 'outOfOffice', label: 'Out of Office' },
-  { value: 'pendingBillingItems', label: 'Pending Billing Items' },
-  { value: 'postedBillingItems', label: 'Posted Billing Items' },
-  { value: 'procurement', label: 'Procurement' },
-  { value: 'projectTasks', label: 'Project Tasks' },
-  { value: 'projects', label: 'Projects' },
-  { value: 'purchaseOrders', label: 'Purchase Orders' },
-  { value: 'recurringTicketTemplates', label: 'Recurring Ticket Template Tickets' },
-  { value: 'scheduledItems', label: 'Scheduled Items' },
-  { value: 'serviceCalls', label: 'Service Calls' },
-  { value: 'stockedItems', label: 'Stocked Items' },
-  { value: 'subscriptions', label: 'Subscriptions' },
-  { value: 'surveys', label: 'Surveys' },
-  { value: 'timeOffRequests', label: 'Time Off Requests' },
-  { value: 'timesheets', label: 'Timesheets' },
-  { value: 'todosAndNotes', label: 'To-Dos & Notes' },
   { value: 'tickets', label: 'Tickets' },
-  { value: 'workEntries', label: 'Work Entries' },
 ];
 
 /** "Widget Type" options (step 1). */
@@ -642,7 +638,7 @@ export const SECONDARY_GROUPING_OPTIONS: IWidgetOption[] = [
   { value: 'priority', label: 'Priority' },
 ];
 
-/** Filter row: field → operator → value(s) */
+/** Filter row: field → operator → value(s) — the Tickets catalog. */
 export const FILTER_FIELD_OPTIONS: IWidgetOption[] = [
   { value: 'status', label: 'Status' },
   { value: 'queue', label: 'Queue' },
@@ -650,7 +646,18 @@ export const FILTER_FIELD_OPTIONS: IWidgetOption[] = [
   { value: 'priority', label: 'Priority' },
   { value: 'classification', label: 'Classification' },
   { value: 'product', label: 'Product' },
+  { value: 'ticketType', label: 'Ticket Type' },
 ];
+
+/**
+ * Filter fields available per entity. The wizard's "Entity" pick narrows the
+ * Filters accordion's field list to the selected entity's fields — the
+ * unknown-entity fallback is the Tickets catalog (the only entity with a
+ * live filter-value backend today).
+ */
+export const ENTITY_FILTER_FIELDS: Record<string, IWidgetOption[]> = {
+  tickets: FILTER_FIELD_OPTIONS,
+};
 
 export const FILTER_OPERATOR_OPTIONS: IWidgetOption[] = [
   { value: 'eq', label: 'Equal to' },
@@ -715,6 +722,11 @@ export interface IWidgetConfig {
   showMe: string;
   /** Free-text description (General section, max 500 chars). */
   description: string;
+  /**
+   * Selected ticket types (Ticket Type(s) picker, shown when Entity =
+   * Tickets). The widget's data is scoped to these types; empty = all types.
+   */
+  ticketTypes: string[];
   /** Selected Basic / Advanced Visualization Type preset value ('' = none). */
   basicViz: string;
   advancedViz: string;
@@ -749,6 +761,7 @@ export const DEFAULT_WIDGET_CONFIG: IWidgetConfig = {
   widgetType: 'chart',
   showMe: '',
   description: '',
+  ticketTypes: [],
   basicViz: '',
   advancedViz: '',
   reportOn: '',

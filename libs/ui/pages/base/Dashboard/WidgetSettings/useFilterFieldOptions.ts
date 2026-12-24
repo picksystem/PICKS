@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useGetConfigurationQuery } from '@serviceops/services';
 import { useSharedClients } from '@serviceops/pages/base/Configuration/hooks/useSharedClients';
+import { useSharedTicketTypes } from '@serviceops/pages/base/Configuration/hooks/useSharedTicketTypes';
 import { useTicketConfig, ITicketConfigOption } from '@serviceops/hooks';
 
 /**
@@ -14,12 +15,19 @@ import { useTicketConfig, ITicketConfigOption } from '@serviceops/hooks';
 export const useFilterFieldOptions = () => {
   const { statusOptions, priorityOptions } = useTicketConfig();
   const { options: clientOptions, isLoading: clientsLoading } = useSharedClients();
+  const { ticketTypes } = useSharedTicketTypes();
   const { data: configData, isLoading: configLoading } = useGetConfigurationQuery();
 
   const queueOptions: ITicketConfigOption[] = useMemo(() => {
     const queues = configData?.data?.categorization?.queues ?? [];
     return queues.map((q) => ({ value: q.id, label: q.name }));
   }, [configData]);
+
+  // Ticket types feed the "Ticket Type" filter field's value picker.
+  const ticketTypeSelectOptions: ITicketConfigOption[] = useMemo(
+    () => ticketTypes.map((t) => ({ value: t.type, label: t.name })),
+    [ticketTypes],
+  );
 
   // Client options shaped for the Select component ({ value, label }).
   const clientSelectOptions: ITicketConfigOption[] = useMemo(
@@ -47,6 +55,8 @@ export const useFilterFieldOptions = () => {
         const applications = configData?.data?.categorization?.applications ?? [];
         return applications.map((a) => ({ value: a.id, label: a.name }));
       }
+      case 'ticketType':
+        return ticketTypeSelectOptions;
       default:
         // Unknown / free-text fields (e.g. "Client Type") have no live list;
         // the picker falls back to an empty list and stays disabled — the

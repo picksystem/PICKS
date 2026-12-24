@@ -55,7 +55,11 @@ import {
 } from '@serviceops/component';
 import { useFieldError } from '@serviceops/hooks';
 import { useFilterFieldOptions } from './useFilterFieldOptions';
-import { WidgetSearchableSelect, WidgetSearchableMultiSelect } from './WidgetSearchableSelect';
+import {
+  WidgetSearchableSelect,
+  WidgetSearchableMultiSelect,
+  WidgetSearchableMultiField,
+} from './WidgetSearchableSelect';
 import { useStyles } from './WidgetSettings.styles';
 import {
   IWidgetConfig,
@@ -66,7 +70,6 @@ import {
   SEE_OPTIONS,
   GROUP_BY_OPTIONS,
   SECONDARY_GROUPING_OPTIONS,
-  FILTER_FIELD_OPTIONS,
   FILTER_OPERATOR_OPTIONS,
   MAX_FILTERS,
   BOARD_OPTIONS,
@@ -81,7 +84,10 @@ import {
   WIDGET_LIBRARY_PRESETS,
   BASIC_VISUALIZATIONS,
   ADVANCED_VISUALIZATIONS,
+  ENTITY_FILTER_FIELDS,
+  isCountOnlyReportOn,
 } from '../widgetOptions';
+import { useSharedTicketTypes } from '@serviceops/pages/base/Configuration/hooks/useSharedTicketTypes';
 
 // The reference "Basic / Advanced Visualization Type" pickers are icon buttons;
 // the MUI icon component is resolved from each preset's `icon` key.
@@ -141,12 +147,15 @@ const FilterRow = ({
   onRowChange,
   onRemove,
   optionsForField,
+  fieldOptions,
 }: {
   index: number;
   row: IFilterRow;
   onRowChange: (patch: Partial<IFilterRow>) => void;
   onRemove?: () => void;
   optionsForField: (field: string) => { value: string; label: string }[];
+  /** The field catalog of the selected entity (Filters show the entity's fields). */
+  fieldOptions: { value: string; label: string }[];
 }) => {
   const { classes } = useStyles();
   const valueOptions = optionsForField(row.field);
@@ -180,7 +189,7 @@ const FilterRow = ({
       <div className={classes.filterRow}>
         <WidgetSearchableSelect
           value={row.field}
-          options={FILTER_FIELD_OPTIONS}
+          options={fieldOptions}
           placeholder='Search field…'
           onChange={(v) => onRowChange({ field: v, values: [] })}
         />
@@ -251,6 +260,9 @@ export const WidgetSettingsDialog = ({
   const { classes } = useStyles();
   const reqError = useFieldError();
   const { optionsForField } = useFilterFieldOptions();
+  // Ticket types feed the "Ticket Type(s)" multi-picker (shown when the
+  // entity is Tickets) — shared hook so the fetch is deduplicated app-wide.
+  const { ticketTypes } = useSharedTicketTypes();
 
   const [step, setStep] = React.useState<1 | 2>(1);
   const [config, setConfig] = React.useState<IWidgetConfig>(DEFAULT_WIDGET_CONFIG);
@@ -370,6 +382,23 @@ export const WidgetSettingsDialog = ({
   };
 
   const entityLabel = ENTITY_OPTIONS.find((o) => o.value === config.entity)?.label ?? config.entity;
+
+  // "How do you want to see it?" is count-only when the chosen report metric is
+  // itself a count (sum/average of a count is meaningless).
+  const countOnly = isCountOnlyReportOn(config.reportOn);
+  const seeOptions = countOnly ? SEE_OPTIONS.filter((o) => o.value === 'count') : SEE_OPTIONS;
+  const countOnlyAlso = isCountOnlyReportOn(config.alsoReportOn);
+  const seeAlsoOptions = countOnlyAlso ? SEE_OPTIONS.filter((o) => o.value === 'count') : SEE_OPTIONS;
+
+  // The entity's ticket-type catalog, shaped for the searchable pickers
+  // (multi-select in step 1 + the "Ticket Type" filter field).
+  const ticketTypeOptions = ticketTypes.map((t) => ({ value: t.type, label: t.name }));
+
+  // Filter fields offered by the selected entity (the Filters accordion's
+  // field picker lists only the entity's fields). Unknown entities fall back
+  // to the Tickets catalog — the only one with a live value backend today.
+  const entityFilterFields =
+    ENTITY_FILTER_FIELDS[config.entity] ?? ENTITY_FILTER_FIELDS.tickets;
 
   const emptyFilter: IFilterRow = { field: '', operator: 'eq', values: [] };
 
@@ -498,8 +527,29 @@ export const WidgetSettingsDialog = ({
                   value={config.entity}
                   options={ENTITY_OPTIONS}
                   placeholder='Choose a record type…'
-                  onChange={(v) => patch({ entity: v })}
+                  onChange={(v) => {
+                    // Switching the entity invalidates the entity-scoped picks
+                    // (ticket types + any filter fields). Reset the filters to
+                    // fresh rows so a field that belonged to the previous
+                    // entity can't linger in a row.
+                    const blankFilters: IFilterRow[] = [
+                      { field: '', operator: 'eq', values: [] },
+                    ];
+                    patch({ entity: v, ticketTypes: [], filters: blankFilters });
+                  }}
                 />
+                {/* "Ticket type(s)" — only for the Tickets entity. A
+                    multi-select so one or more types can be scoped; the
+                    widget's data is limited to the chosen types. */}
+                {config.entity === 'tickets' && (
+                  <WidgetSearchableMultiField
+                    label='Ticket type(s)'
+                    value={config.ticketTypes}
+                    options={ticketTypeOptions}
+                    placeholder='All ticket types (select to narrow)'
+                    onChange={(v) => patch({ ticketTypes: v })}
+                  />
+                )}
                 <WidgetSearchableSelect
                   label='Widget Type'
                   value={config.widgetType}
@@ -674,14 +724,19 @@ export const WidgetSettingsDialog = ({
                   placeholder='Search metrics…'
                   onChange={(v) => {
                     setReportOnTouched(true);
-                    patch({ reportOn: v });
+                    // Picking a count-only metric narrows "how do you want to
+                    // see it?" to Count — clamp a stale Sum/Average/etc pick so
+                    // it never points at an option that's no longer offered.
+                    const clampedSee =
+                      isCountOnlyReportOn(v) && config.seeReportOn !== 'count' ? 'count' : config.seeReportOn;
+                    patch({ reportOn: v, seeReportOn: clampedSee });
                   }}
                 />
               </div>
               <WidgetSearchableSelect
                 label='How do you want to see it?'
                 value={config.seeReportOn}
-                options={SEE_OPTIONS}
+                options={seeOptions}
                 placeholder='Count'
                 onChange={(v) => patch({ seeReportOn: v })}
               />
@@ -690,16 +745,21 @@ export const WidgetSettingsDialog = ({
             <div className={classes.twoColRow}>
               <WidgetSearchableSelect
                 label='Also report on…'
-                required
                 value={config.alsoReportOn}
                 options={REPORT_ON_OPTIONS}
                 placeholder='Optional second metric'
-                onChange={(v) => patch({ alsoReportOn: v })}
+                onChange={(v) => {
+                  const clampedSee =
+                    isCountOnlyReportOn(v) && config.seeAlsoReportOn !== 'count'
+                      ? 'count'
+                      : config.seeAlsoReportOn;
+                  patch({ alsoReportOn: v, seeAlsoReportOn: clampedSee });
+                }}
               />
               <WidgetSearchableSelect
                 label='How do you want to see it?'
                 value={config.seeAlsoReportOn}
-                options={SEE_OPTIONS}
+                options={seeAlsoOptions}
                 placeholder='— None —'
                 onChange={(v) => patch({ seeAlsoReportOn: v })}
               />
@@ -770,6 +830,7 @@ export const WidgetSettingsDialog = ({
                 onRemove={i > 0 ? () => removeFilter(i) : undefined}
                 onRowChange={(p) => updateFilter(i, p)}
                 optionsForField={optionsForField}
+                fieldOptions={entityFilterFields}
               />
             ))}
           </div>

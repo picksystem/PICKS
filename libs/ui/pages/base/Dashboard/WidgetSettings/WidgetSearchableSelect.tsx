@@ -20,6 +20,186 @@ export interface IWidgetSearchableOption {
   disabled?: boolean;
 }
 
+interface WidgetSearchableMultiFieldProps {
+  label?: string;
+  required?: boolean;
+  error?: boolean;
+  helperText?: React.ReactNode;
+  disabled?: boolean;
+  /** Stored option values ('' = none selected). */
+  value: string[];
+  options: IWidgetSearchableOption[];
+  onChange: (values: string[]) => void;
+  placeholder?: string;
+}
+
+/**
+ * Searchable MULTI-select that looks exactly like the single-select field above
+ * (floating label + search/clear adornment, no caret), but opens a dropdown of
+ * CHECKBOX options so one or more values can be picked. The input shows the
+ * chosen values comma-joined; typing filters the list (debounced). Used for
+ * the step-1 "Ticket type(s)" field.
+ */
+export const WidgetSearchableMultiField = ({
+  label,
+  required,
+  error,
+  helperText,
+  disabled,
+  value,
+  options,
+  onChange,
+  placeholder = 'Search…',
+}: WidgetSearchableMultiFieldProps) => {
+  const [input, setInput] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blurRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const labelFor = (v: string) =>
+    String(options.find((o) => String(o.value) === v)?.label ?? v);
+
+  // When not actively typing, the input mirrors the stored selection (comma
+  // joined). Typing switches it to a free-text filter.
+  useEffect(() => {
+    if (!isEditing) setInput(value.map(labelFor).join(', '));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, isEditing]);
+
+  const filterBy = (q: string) => {
+    const query = q.trim().toLowerCase();
+    return query ? options.filter((o) => o.label.toLowerCase().includes(query)) : options;
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
+    const next = e.target.value;
+    setIsEditing(true);
+    setInput(next);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      if (filterBy(next).length > 0) setIsOpen(true);
+    }, 200);
+  };
+
+  const handleFocus = () => {
+    if (disabled) return;
+    if (blurRef.current) clearTimeout(blurRef.current);
+    setIsOpen(true);
+  };
+
+  const handleBlur = () => {
+    if (disabled) return;
+    if (blurRef.current) clearTimeout(blurRef.current);
+    blurRef.current = setTimeout(() => {
+      setIsOpen(false);
+      setIsEditing(false);
+    }, 200);
+  };
+
+  const toggle = (opt: IWidgetSearchableOption) => {
+    if (opt.disabled) return;
+    const v = String(opt.value);
+    onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v]);
+  };
+
+  const handleClear = () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    onChange([]);
+    setIsEditing(false);
+    setInput('');
+  };
+
+  const filtered = filterBy(isEditing ? input : '');
+
+  return (
+    <Box sx={{ position: 'relative', height: '100%' }}>
+      <DSTextField
+        {...(label ? { label, required } : {})}
+        error={error}
+        helperText={helperText}
+        disabled={disabled}
+        placeholder={placeholder}
+        value={input}
+        onChange={handleInputChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        fullWidth
+        size='small'
+        slotProps={{
+          input: {
+            endAdornment: (
+              <InputAdornment position='end'>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                  {value.length ? (
+                    <ClearIcon
+                      onClick={handleClear}
+                      sx={{ fontSize: 18, color: 'text.primary', cursor: 'pointer' }}
+                    />
+                  ) : (
+                    <SearchIcon sx={{ fontSize: 20, color: 'text.secondary' }} />
+                  )}
+                </Box>
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
+      {isOpen && !disabled && filtered.length > 0 && (
+        <Paper
+          elevation={4}
+          sx={{
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            right: 0,
+            zIndex: 1300,
+            mt: 0,
+            maxHeight: 280,
+            overflow: 'auto',
+          }}
+        >
+          <List dense disablePadding>
+            {filtered.map((opt) => {
+              const selected = value.includes(String(opt.value));
+              return (
+                <ListItem key={String(opt.value)} disablePadding>
+                  <ListItemButton
+                    disabled={opt.disabled}
+                    onClick={() => toggle(opt)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    sx={{
+                      py: 0.5,
+                      px: 1.5,
+                      minHeight: 34,
+                      '&:hover': { bgcolor: alpha(WIDGET_ACCENT, 0.08) },
+                    }}
+                  >
+                    <Checkbox
+                      size='small'
+                      checked={selected}
+                      sx={{
+                        p: 0,
+                        mr: 1,
+                        '& .MuiCheckbox-box': { width: 16, height: 16 },
+                      }}
+                    />
+                    <ListItemText
+                      primary={opt.label}
+                      primaryTypographyProps={{ fontSize: '0.84rem', noWrap: true }}
+                    />
+                  </ListItemButton>
+                </ListItem>
+              );
+            })}
+          </List>
+        </Paper>
+      )}
+    </Box>
+  );
+};
+
 interface WidgetSearchableSelectProps {
   /** Rendered as the TextField's floating label ("*" when required). Omitted in
    *  the inline Filters rows, where the three fields sit side-by-side with no
@@ -206,6 +386,8 @@ interface WidgetSearchableMultiSelectProps {
   onChange: (values: string[]) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Floating caption above the chip box (used outside the labelless filter rows). */
+  label?: string;
 }
 
 /**
@@ -221,6 +403,7 @@ export const WidgetSearchableMultiSelect = ({
   onChange,
   placeholder = 'Select values…',
   disabled,
+  label,
 }: WidgetSearchableMultiSelectProps) => {
   const { classes } = useStyles();
   const [filter, setFilter] = useState('');
@@ -239,7 +422,8 @@ export const WidgetSearchableMultiSelect = ({
   const remove = (v: string) => onChange(value.filter((x) => x !== v));
 
   return (
-    <Box sx={{ position: 'relative', height: '100%' }}>
+    <Box sx={{ position: 'relative', height: '100%', display: 'flex', flexDirection: 'column' }}>
+      {label && <span className={classes.multiSelectLabel}>{label}</span>}
       <div
         className={classes.valuePicker}
         role='button'
