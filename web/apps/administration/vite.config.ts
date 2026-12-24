@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import { partnerVitePlugin } from '../../../tools/vite/partner-vite-plugin';
 import { loadPartnerEnv } from '../../../tools/vite/env-loader';
+import { tsconfigBaseAliases } from '../../../tools/vite/tsconfig-base-aliases';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../..');
@@ -25,6 +26,15 @@ export default defineConfig(({ mode }) => ({
     tsconfigPaths({ root: ROOT, ignoreConfigErrors: true }),
     partnerVitePlugin(PARTNER),
   ],
+
+  // Deterministic alias resolution for standalone `vite build` (the Vercel
+  // pipeline builds this app without Nx). Entries are generated from
+  // tsconfig.base.json's `compilerOptions.paths`, so module names like
+  // `@serviceops/*` / `libs/*` resolve exactly as the tsconfigs say.
+  // The tsconfig-paths plugin above stays for the Nx-wrapped build and dev.
+  resolve: {
+    alias: tsconfigBaseAliases(ROOT),
+  },
 
   define: {
     // --- Partner / app globals (match webpack DefinePlugin) ---

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import { partnerVitePlugin } from '../../../tools/vite/partner-vite-plugin';
 import { loadPartnerEnv } from '../../../tools/vite/env-loader';
+import { tsconfigBaseAliases } from '../../../tools/vite/tsconfig-base-aliases';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../..');
@@ -26,6 +27,12 @@ export default defineConfig(({ mode }) => ({
     tsconfigPaths({ root: ROOT, ignoreConfigErrors: true }),
     partnerVitePlugin(PARTNER),
   ],
+
+  // Deterministic alias resolution for standalone `vite build` (same as the
+  // administration app — see tools/vite/tsconfig-base-aliases.ts).
+  resolve: {
+    alias: tsconfigBaseAliases(ROOT),
+  },
 
   define: {
     // --- Partner / app globals (match webpack DefinePlugin) ---
