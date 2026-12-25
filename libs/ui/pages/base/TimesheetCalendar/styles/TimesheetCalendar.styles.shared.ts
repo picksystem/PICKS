@@ -11,8 +11,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     [theme.breakpoints.between('sm', 'md')]: { padding: theme.spacing(2) },
   },
 
-  /* The page header block, matching the other base pages: white card with a
-     blue accent bar down its left edge. */
   pageHeader: {
     marginBottom: theme.spacing(2.5),
     backgroundColor: '#ffffff',
@@ -38,8 +36,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     },
   },
 
-  /* ── KPI strip: six stat cards above the calendar, reflowing to the
-     available width (auto-fit instead of a fixed 6-col grid) ── */
   kpisGrid: {
     display: 'grid' as const,
     gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
@@ -56,9 +52,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     overflow: 'hidden' as const,
   },
 
-  /* the 4px accent bar down the card's left edge — the page header's
-     accent-bar language, recoloured per status so the cards read the
-     same colour language as the grid cells */
   kpiAccent: {
     position: 'absolute' as const,
     left: 0,
@@ -87,8 +80,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: '#64748b',
   },
 
-  /* ── Toolbar area: two-row layout. Row 1 — back button far right.
-     Row 2 — period stepper left, search + view tabs right. ── */
   toolbarArea: {
     marginBottom: theme.spacing(2),
   },
@@ -105,7 +96,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     gap: theme.spacing(1.5),
   },
 
-  /* the Week / Month / Year segmented control */
   viewTabs: {
     display: 'inline-flex' as const,
     border: '1px solid #e5e7eb',
@@ -116,8 +106,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   viewTab: {
-    /* fixed height so the control lines up with the 30px search field
-       (28px tab + the container's 1px top/bottom border = 30px) */
     display: 'inline-flex' as const,
     alignItems: 'center' as const,
     height: 28,
@@ -167,8 +155,6 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     '&:hover': { backgroundColor: '#f1f5f9', borderColor: '#94a3b8' },
   },
 
-  /* the thin line swatch in the KPI strip — matches the timesheet
-     status line under a day */
   legendLine: {
     width: 18,
     height: 4,
@@ -176,58 +162,273 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     display: 'inline-block' as const,
   },
 
-  /* ── Calendar body: the active view sits inside a shared card shell —
-     same white card + 1px border + 12px radius the dashboard and other
-     base pages use. Only the year view needs it: its month blocks are
-     tinted panels, and the shell keeps the twelve of them framed. The
-     week and month views carry their own borders, so they stay flat. ── */
-  calendarCard: {
+  /* ── Calendar grid shell ── */
+  calendarGrid: {
+    border: '1px solid #e5e7eb',
+    borderRadius: 8,
+    overflow: 'hidden' as const,
+  },
+
+  /* Header row: 7 day columns + marker strip */
+  gridRow: {
+    display: 'grid' as const,
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
+  },
+
+  weekdayCell: {
+    backgroundColor: NAVY,
+    color: '#fff',
+    fontWeight: 700,
+    fontSize: '0.85rem',
+    textAlign: 'center' as const,
+    padding: theme.spacing(1),
+  },
+
+  weekMarkSpacer: {
+    backgroundColor: NAVY,
+    borderLeft: '1px solid rgba(255, 255, 255, 0.12)',
+  },
+
+  /* One calendar week: 7 day cells + 34px marker strip */
+  calendarWeek: {
+    display: 'grid' as const,
+    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
+    borderBottom: '1px solid #f1f5f9',
+    '&:last-child': { borderBottom: 'none' },
+  },
+
+  /* The far-right marker strip: edit + add marks per week row */
+  weekMarkColumn: {
+    borderLeft: '1px solid #f1f5f9',
+    display: 'flex' as const,
+    flexDirection: 'column' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: '4px',
+    background: '#fff',
+    minHeight: 68,
+  },
+
+  /* Individual week action mark: a small bordered icon chip */
+  weekMark: {
+    width: 24,
+    height: 24,
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    border: '1px solid #cbd5e1',
+    borderRadius: 4,
+    backgroundColor: '#fff',
+    boxSizing: 'border-box' as const,
+  },
+
+  weekMarkFaded: {
+    opacity: 0.35,
+    cursor: 'default',
+  },
+
+  /* ── Dashboard-style day cell ── */
+  dayCell: {
+    borderRight: '1px solid #f1f5f9',
+    minHeight: 68,
+    padding: theme.spacing(0.5, 0.75),
+    background: '#fff',
+    display: 'flex',
+    flexDirection: 'column',
+    '&:nth-child(7n)': { borderRight: 'none' },
+  },
+
+  dayNumber: {
+    fontSize: '0.9rem',
+    fontWeight: 600,
+    color: '#1e293b',
+  },
+
+  dayNumberOutside: {
+    color: '#cbd5e1',
+  },
+
+  dayNumberToday: {
+    color: NAVY,
+    fontWeight: 800,
+  },
+
+  dayTimes: {
+    display: 'flex' as const,
+    flexDirection: 'column' as const,
+    gap: 2,
+    marginTop: theme.spacing(0.5),
+  },
+
+  dayTime: {
+    fontSize: '0.65rem',
+    color: '#475569',
+  },
+
+  /* Coloured line under a timesheet day — 4px so the status reads at a glance */
+  dayBorderBottomDraft: {
+    borderBottom: '4px solid #2563eb',
+  },
+
+  dayBorderBottomPending: {
+    borderBottom: '4px solid #d97706',
+  },
+
+  dayBorderBottomApproved: {
+    borderBottom: '4px solid #008a00',
+  },
+
+  dayBorderBottomMissed: {
+    borderBottom: '4px solid #d32029',
+  },
+
+  todayBg: {
+    backgroundColor: '#f1f5f9',
+  },
+
+  /* 2px grey line under today's cell in the grid */
+  todayMarkerLine: {
+    height: 2,
+    backgroundColor: '#94a3b8',
+    borderRadius: 1,
+    marginTop: 'auto',
+  },
+
+  /* ── Calendar header bar (3-column) ── */
+  calendarHeaderBar: {
+    display: 'grid' as const,
+    gridTemplateColumns: '1fr auto 1fr',
+    alignItems: 'center' as const,
+    marginBottom: theme.spacing(1.5),
+    minHeight: 30,
+  },
+
+  headerStart: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-start' as const,
+    minWidth: 0,
+  },
+
+  headerCenter: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+
+  headerEnd: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'flex-end' as const,
+    gap: theme.spacing(0.5),
+    minWidth: 0,
+  },
+
+  viewSwitcherLabel: {
+    fontSize: '0.8rem',
+    fontWeight: 500,
+    color: '#1e293b',
+    whiteSpace: 'nowrap' as const,
+    marginRight: theme.spacing(0.5),
+    [theme.breakpoints.down('md')]: { display: 'none' },
+  },
+
+  viewBadge: {
+    display: 'inline-flex' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing(0.75),
+    fontSize: '0.68rem',
+    fontWeight: 700,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase' as const,
+    color: '#2563eb',
+    whiteSpace: 'nowrap' as const,
+  },
+
+  viewBadgeIcon: {
+    fontSize: 15,
+    color: NAVY,
+    flexShrink: 0,
+  },
+
+  viewSwitcherButton: {
+    width: 30,
+    height: 30,
+    padding: 0,
+    color: NAVY,
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: '50%' as const,
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    transition: 'background-color 120ms ease',
+    '&:hover': { backgroundColor: 'rgba(37,99,235,0.08)' },
+  },
+
+  monthLabel: {
+    fontWeight: 700,
+    fontSize: '1rem',
+    color: '#1e293b',
+    whiteSpace: 'nowrap' as const,
+  },
+
+  calendarHeader: {
+    display: 'flex' as const,
+    flexDirection: 'row' as const,
+    gap: theme.spacing(1.5),
+    alignItems: 'center' as const,
+  },
+
+  /* ── Card shell ── */
+  card: {
     backgroundColor: '#ffffff',
     border: '1px solid #e5e7eb',
     borderRadius: 12,
-    padding: theme.spacing(2),
+    padding: theme.spacing(2, 2.5),
+    minWidth: 0,
   },
 
-  /* cells that don't match the active search get dimmed so the matches pop */
-  matchDim: {
-    opacity: 0.3,
+  cardTitle: {
+    fontWeight: 700,
+    color: '#1e293b',
+    fontSize: '1.05rem',
+    marginBottom: theme.spacing(1.5),
   },
 
-  /* ── Year grid: twelve mini months, two tables side by side per row.
-     Each month block sits inside the white card shell (see `.calendarCard`)
-     so the twelve read as two columns of distinct months; on narrow screens
-     they drop to a single column. */
+  /* ── Legend ── */
+  legend: {
+    display: 'flex' as const,
+    flexWrap: 'wrap' as const,
+    justifyContent: 'center' as const,
+    gap: theme.spacing(2),
+    marginTop: theme.spacing(1.5),
+  },
+
+  legendItem: {
+    display: 'flex' as const,
+    alignItems: 'center' as const,
+    gap: theme.spacing(0.75),
+    fontSize: '0.8rem',
+    color: '#475569',
+  },
+
+  /* ── Year grid ── */
   yearGrid: {
     display: 'grid' as const,
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
     gap: theme.spacing(2),
-    /* month blocks carry their own bottom margin for the stacked layout —
-       the grid gap handles spacing here instead. Each table gets its own
-       1px border + radius so the twelve read as distinct bordered panels */
-    '& > *': {
-      marginBottom: 0,
-      border: '1px solid #e5e7eb',
-      borderRadius: 8,
-      padding: theme.spacing(1.25, 1, 1.5),
-    },
     [theme.breakpoints.down('md')]: { gridTemplateColumns: 'repeat(1, minmax(0, 1fr))' },
   },
 
-  /* One month block — white with a 1px border, sitting inside the year's
-     card shell. The border (not a tint) is what separates it from the
-     shell, and the day cells keep their own subtle tint against the white. */
   monthCard: {
     backgroundColor: '#ffffff',
     border: '1px solid #e5e7eb',
     borderRadius: 8,
     padding: theme.spacing(1.25, 1, 1.5),
     minWidth: 0,
-    transition: 'opacity 120ms ease, box-shadow 120ms ease',
-    '&:hover': { boxShadow: '0 2px 8px rgba(30,42,94,0.08)' },
   },
 
-  /* header row inside a card: the month name centred over its grid, as in
-     the reference */
   monthCardHeader: {
     display: 'flex' as const,
     alignItems: 'center' as const,
@@ -245,177 +446,67 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     textOverflow: 'ellipsis' as const,
   },
 
-  /* weekday initials row */
   weekdayRow: {
     display: 'grid' as const,
     gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     marginBottom: 2,
   },
 
-  weekdayCell: {
-    textAlign: 'center' as const,
-    fontSize: '0.6rem',
-    fontWeight: 700,
-    color: '#64748b',
-    padding: `${theme.spacing(0.25)} 0`,
-  },
-
-  /* the day grid — square-ish cells, 7 across */
   daysGrid: {
     display: 'grid' as const,
     gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
     gap: 2,
   },
 
-  dayCell: {
-    aspectRatio: '1 / 1',
-    display: 'flex' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    fontSize: '0.66rem',
-    fontWeight: 500,
-    color: '#334155',
-    borderRadius: 3,
-    lineHeight: 1,
-    cursor: 'pointer' as const,
-    transition: 'transform 100ms ease, opacity 120ms ease',
-    '&:hover': { transform: 'scale(1.12)' },
-  },
-
-  /* ── Dashboard-style month grid ("dg" = dashboard grid) — the month and
-     year views render the calendar exactly the way the timesheet dashboard
-     card does: a navy header band (7 day columns + the narrow right-side
-     marker strip), week rows of 7 day cells, and each row's edit / add
-     marks pinned to the far-right strip. Mirrors
-     TimesheetDashboard.styles.shared.ts so the two surfaces match. ── */
-  dgMonthBlock: {
-    marginBottom: theme.spacing(2.5),
-    '&:last-child': { marginBottom: 0 },
-  },
-
-  /* the month name above each block in the year view */
-  dgMonthTitle: {
-    textAlign: 'center' as const,
-    fontWeight: 700,
-    fontSize: '0.95rem',
-    color: '#1e293b',
-    marginBottom: theme.spacing(1),
-  },
-
-  /* Header row: the 7 day columns + the narrow right-side marker strip
-     (the navy band extends to the card edge, as in the reference). */
-  dgGridRow: {
-    display: 'grid' as const,
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
-  },
-
-  dgWeekdayCell: {
-    backgroundColor: NAVY,
-    color: '#fff',
-    fontWeight: 700,
-    fontSize: '0.85rem',
-    textAlign: 'center' as const,
-    padding: theme.spacing(1),
-  },
-
-  /* the header's empty 8th column — the marker strip has no label */
-  dgWeekMarkSpacer: {
-    backgroundColor: NAVY,
-    borderLeft: '1px solid rgba(255, 255, 255, 0.12)',
-  },
-
-  /* One calendar week: the 7 day cells + the 34px marker strip. */
-  dgWeek: {
-    display: 'grid' as const,
-    gridTemplateColumns: 'repeat(7, minmax(0, 1fr)) 34px',
-    borderBottom: '1px solid #f1f5f9',
-    '&:last-child': { borderBottom: 'none' },
-  },
-
-  /* the far-right marker strip: edit + add marks per week row. */
-  dgWeekMarks: {
-    borderLeft: '1px solid #f1f5f9',
-    display: 'flex' as const,
-    flexDirection: 'column' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: '4px',
-    background: '#fff',
-    minHeight: 68,
-  },
-
-  /* individual week action mark: a small bordered icon chip */
-  dgWeekMark: {
-    width: 24,
-    height: 24,
-    display: 'flex' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    border: '1px solid #cbd5e1',
-    borderRadius: 4,
-    backgroundColor: '#fff',
-    boxSizing: 'border-box' as const,
-    cursor: 'pointer' as const,
-    transition: 'border-color 120ms ease, background-color 120ms ease',
-    '&:hover': { borderColor: '#93c5fd', backgroundColor: '#f1f5f9' },
-  },
-
-  /* weeks before the system start date keep the marks but read as disabled */
-  dgWeekMarksFaded: {
-    opacity: 0.35,
-    cursor: 'default',
-  },
-
-  dgDayCell: {
-    borderRight: '1px solid #f1f5f9',
-    minHeight: 68,
-    padding: theme.spacing(0.5, 0.75),
-    background: '#fff',
-    display: 'flex',
-    flexDirection: 'column',
-    transition: 'background-color 120ms ease, opacity 120ms ease',
-    '&:nth-child(7n)': { borderRight: 'none' },
-    '&:hover': { backgroundColor: 'rgba(37,99,235,0.04)' },
-  },
-
-  /* week view renders a single week row, so its cells can breathe taller
-     than the month/year views (which stack 4–6 rows per month) */
-  dgDayCellWeek: {
-    minHeight: 160,
-  },
-
-  dgDayNumber: {
-    fontSize: '0.9rem',
-    fontWeight: 600,
-    color: '#1e293b',
-  },
-
-  dgDayNumberOutside: {
-    color: '#cbd5e1',
-  },
-
-  dgDayNumberToday: {
-    color: NAVY,
-    fontWeight: 800,
-  },
-
-  dgDayTimes: {
-    display: 'flex' as const,
-    flexDirection: 'column' as const,
-    gap: 2,
+  /* ── Holidays/PTO list ── */
+  holidayListBody: {
+    maxHeight: 280,
+    overflowY: 'auto' as const,
     marginTop: theme.spacing(0.5),
+    '&::-webkit-scrollbar': { width: 6 },
+    '&::-webkit-scrollbar-thumb': { backgroundColor: '#cbd5e1', borderRadius: 3 },
+    '&::-webkit-scrollbar-track': { backgroundColor: 'transparent' },
   },
 
-  dgDayTime: {
-    fontSize: '0.65rem',
-    color: '#475569',
+  eventDateBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 6,
+    backgroundColor: theme.palette.background.paper,
+    border: '1px solid #e5e7eb',
+    display: 'flex' as const,
+    flexDirection: 'column' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    flexShrink: 0,
   },
 
-  /* 2px grey line under today's cell in the grid */
-  dgTodayMarker: {
-    height: 2,
-    backgroundColor: TODAY_GRAY,
-    borderRadius: 1,
-    marginTop: 'auto',
+  eventDateDay: {
+    fontSize: '0.8rem',
+    fontWeight: 700,
+    color: '#1e293b',
+  },
+
+  eventDateMonth: {
+    fontSize: '0.6rem',
+    color: '#64748b',
+  },
+
+  /* ── Day popup menu ── */
+  dayMenu: {
+    '& .MuiMenu-paper': {
+      borderRadius: 8,
+      boxShadow: '0 4px 16px rgba(30,42,94,0.18)',
+      minWidth: 220,
+    },
+  },
+
+  dayMenuItem: {
+    fontSize: '0.88rem',
+    color: '#1e293b',
+    '&.Mui-selected': {
+      backgroundColor: 'rgba(37,99,235,0.08)',
+      '&:hover': { backgroundColor: 'rgba(37,99,235,0.14)' },
+    },
   },
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -7,25 +7,25 @@ import {
   Tooltip,
   Button,
   Loader,
+  Menu,
+  MenuItem,
+  Box as MuiBox,
 } from '../../../components';
-import { Box as MuiBox } from '@mui/material';
+import { Stack } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import NavigateNextIcon from '@mui/icons-material/NavigateNext';
 import EditIcon from '@mui/icons-material/Edit';
 import AddIcon from '@mui/icons-material/Add';
-import { useNotification, useAppNavigation } from '@serviceops/hooks';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import { useNotification, useAppNavigation, useAppRole } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
-import { useLazyGetTimesheetQuery } from '@serviceops/services';
+import { useLazyGetTimesheetQuery, useGetLeaveBalanceQuery, useGetLeaveRequestsQuery } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
-/* The dashboard owns the timesheet status data and the month builders, so
-   this page reuses them rather than keeping a second copy in sync. */
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
-import {
-  addDaysIso,
-  apiWeekForDate,
-  bandFridayFromBandStart,
-  toIsoDate,
-} from '../Timesheet/timesheetWeeks';
+import CreateLeaveModal from '../TimesheetDashboard/CreateLeaveModal';
+import { addDaysIso, apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
 import { useStyles } from './styles';
 import { SearchField } from '../Configuration/shared/SearchField';
 import {
@@ -39,19 +39,19 @@ import {
   STATUS_COLORS,
   STATUS_LABELS,
   WEEKDAY_NAMES,
-  matchesSearch,
-  type CalendarMonthDay,
 } from './data/calendarDetails.data';
-import { TODAY, isToday as isTodayFn } from './data/today';
+import { TODAY } from './data/today';
 import { CalendarDetailViewMode, DayStatus, TimesheetDay } from './types/timesheetCalendar.types';
+import dayjs from 'dayjs';
 
 const TimesheetCalendar = () => {
   const { classes, cx } = useStyles();
   const notify = useNotification();
   const { navigateToPath } = useAppNavigation();
-  const { BasePath } = constants;
+  const { BasePath, UserPath } = constants;
+  const appRole = useAppRole();
+  const submitPath = BasePath.TIMESHEET_SUBMIT || BasePath.TIMESHEET;
 
-  const [year, setYear] = useState(TODAY.year);
   const [view, setView] = useState<CalendarDetailViewMode>('year');
   const [search, setSearch] = useState('');
   /* The focused week / month for the week and month views. */
@@ -60,17 +60,16 @@ const TimesheetCalendar = () => {
     monthIndex: TODAY.monthIndex,
     day: TODAY.day,
   });
+  const [year, setYear] = useState(TODAY.year);
 
-  /* ── API hours / statuses — the dashboard card reads the same feed, so
-     the month and year grids show real tracked time when the API has data
-     (e.g. "8.00h" under each day), keyed by "YYYY-MM-DD". ── */
   const [triggerGetTimesheet] = useLazyGetTimesheetQuery();
   const [dayHours, setDayHours] = useState<Record<string, string[]>>({});
   const [dayStatuses, setDayStatuses] = useState<Record<string, DayStatus>>({});
   const [fetchCount, setFetchCount] = useState(0);
-  /* Refetch trigger — incremented on window focus so returning from the
-     submit page refreshes the calendar with the latest timesheet status. */
   const [refreshTick, setRefreshTick] = useState(0);
+
+  /* Earliest editable date — timesheet data starts from October 2026. */
+  const MIN_DATE_STR = '2026-10-01';
 
   useEffect(() => {
     const onFocus = () => setRefreshTick((t) => t + 1);
@@ -78,10 +77,7 @@ const TimesheetCalendar = () => {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
-  /* Fetch every API (Monday-anchored) week that touches the visible months,
-     then drop the per-day hours/statuses into the maps above. Same coverage
-     rule the dashboard uses: a Sat→Fri row spans two API weeks (its
-     Sat/Sun belong to the week that ended two days earlier). */
+  /* Fetch every week that touches the visible months. */
   useEffect(() => {
     const visibleMonths: { year: number; monthIndex: number }[] =
       view === 'year'
@@ -119,8 +115,7 @@ const TimesheetCalendar = () => {
             if (!sheet.lines || sheet.lines.length === 0) return;
             const hoursMap: Record<string, number> = {};
             const statusesMap: Record<string, DayStatus> = {};
-            /* Map the API sheet status to a calendar DayStatus the same way the
-               dashboard card does. */
+            const sheetStatus = sheet.status || 'draft';
             const statusMap: Record<string, DayStatus> = {
               approved: 'approved',
               submitted: 'pending',
@@ -129,24 +124,14 @@ const TimesheetCalendar = () => {
               open: 'draft',
               rejected: 'none',
             };
-            const dayStatus = statusMap[sheet.status || 'draft'] || 'draft';
+            const dayStatus = statusMap[sheetStatus] || 'draft';
             for (const line of sheet.lines) {
               const DAY_KEYS: ITimesheetDayKey[] = [
-                'monday',
-                'tuesday',
-                'wednesday',
-                'thursday',
-                'friday',
-                'saturday',
-                'sunday',
+                'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
               ];
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  /* UTC-safe day math: `new Date(weekStart)` is UTC midnight, so
-                     any local-time arithmetic (setDate/getDate) would shift the
-                     day by the timezone offset and stamp the hours on the wrong
-                     date. addDaysIso keeps the calendar date exact. */
                   const key = addDaysIso(weekStart, di);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
@@ -168,105 +153,149 @@ const TimesheetCalendar = () => {
               return next;
             });
           })
-          .catch(() => {
-            /* leave hours empty on error */
-          })
+          .catch(() => { /* leave hours empty on error */ })
           .finally(() => {
             setFetchCount((c) => c - 1);
           }),
       );
     });
-    return () => {
-      // no cleanup needed — RTK Query handles dedup
-    };
+    return () => { /* no cleanup needed — RTK Query handles dedup */ };
   }, [view, year, focus.year, focus.monthIndex, refreshTick, triggerGetTimesheet]);
 
-  /* Resolve a day's hours/status, preferring the API over the static mock.
-     Both callers carry a `status` (the mock) as the fallback. */
-  const dayKey = (d: { year: number; monthIndex: number; day: number }) =>
-    `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
-  const getDayTimes = (d: { year: number; monthIndex: number; day: number }): string[] =>
-    dayHours[dayKey(d)] || [];
-  const getDayStatus = (d: {
-    year: number;
-    monthIndex: number;
-    day: number;
-    status: DayStatus;
-  }): DayStatus => dayStatuses[dayKey(d)] || d.status;
+  /* ── Apply Leave modal state ── */
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
+  const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
+  const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
 
-  const months = useMemo(() => buildCalendarYear(year, STATUS_BY_MONTH), [year]);
-
-  /* Month view: one month's week rows (Sat→Fri, with out-of-month spillover,
-     exactly as the dashboard grid). Year view: the same for all twelve. */
-  const monthWeeks = useMemo(
-    () => buildCalendarMonthWeeks(focus.year, focus.monthIndex, STATUS_BY_MONTH),
-    [focus.year, focus.monthIndex],
-  );
-
-  const yearMonths = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, m) => ({
-        monthIndex: m,
-        weeks: buildCalendarMonthWeeks(year, m, STATUS_BY_MONTH),
-      })),
-    [year],
-  );
-
-  const weekDays = useMemo(
-    () => buildCalendarWeek(focus.year, focus.monthIndex, focus.day, STATUS_BY_MONTH),
-    [focus.year, focus.monthIndex, focus.day],
-  );
-
-  /* Year roll-up for the summary strip above the grid. */
-  const yearTotals = useMemo(() => {
-    const totals: Record<string, number> = {};
-    let entries = 0;
-    months.forEach((m) => {
-      entries += m.entryCount;
-      Object.entries(m.statusCounts).forEach(([status, count]) => {
-        totals[status] = (totals[status] ?? 0) + (count ?? 0);
-      });
-    });
-    return { entries, totals };
-  }, [months]);
-
-  const hasSearch = search.trim().length > 0;
-
-  const isToday = isTodayFn;
-
-  /* A day with an entry opens that day's timesheet; an empty day just reports
-     its state, since there is nothing to open. Rejected leave counts as
-     empty — the entry has to be re-filled before it exists again. */
-  const openDay = (d: TimesheetDay) => {
-    if (d.status === 'none' || d.status === 'rejected') {
-      notify.info(
-        d.status === 'rejected'
-          ? `${MONTH_NAMES[d.monthIndex]} ${d.day} — leave rejected, refill the entry and resubmit`
-          : `${MONTH_NAMES[d.monthIndex]} ${d.day} — no entry recorded`,
-      );
-      return;
+  const leaveAppliedDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const req of leaveRequests) {
+      if (req.status !== 'submitted' && req.status !== 'approved') continue;
+      let cursor = dayjs(req.startDate);
+      const end = req.endDate ? dayjs(req.endDate) : cursor;
+      while (cursor.isSame(end, 'day') || cursor.isBefore(end, 'day')) {
+        set.add(cursor.format('YYYY-MM-DD'));
+        cursor = cursor.add(1, 'day');
+      }
     }
-    /* Navigate to the submit page for the display band that CONTAINS the
-       clicked day. The URL carries the band's Saturday/Friday (the same range
-       the grid shows); the submit page converts Saturday → the API Monday. */
-    const dt = new Date(d.year, d.monthIndex, d.day);
-    const { bandStart } = apiWeekForDate(dt);
+    return set;
+  }, [leaveRequests]);
+
+  const hasLeaveApplied = (d: TimesheetDay): boolean => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return leaveAppliedDates.has(key);
+  };
+
+  const handleLeaveModalClose = () => {
+    setLeaveModalOpen(false);
+    setSelectedLeaveDate('');
+  };
+
+  const handleLeaveSuccess = () => {
+    setLeaveModalOpen(false);
+    setSelectedLeaveDate('');
+    notify.success('Time-Off request submitted successfully');
+    setRefreshTick((t) => t + 1);
+  };
+
+  const openLeaveModal = (d: TimesheetDay) => {
+    const dateStr = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    setSelectedLeaveDate(dateStr);
+    setLeaveModalOpen(true);
+  };
+
+  /* ── Day popup menu state ── */
+  const [menu, setMenu] = useState<{
+    anchorEl: HTMLElement | null;
+    day: number;
+    open: boolean;
+    side: 'left' | 'right';
+    week?: TimesheetDay[];
+  }>({ anchorEl: null, day: 0, open: false, side: 'left' });
+
+  const closeDayMenu = () => setMenu((m) => ({ ...m, open: false, anchorEl: null }));
+
+  const openDayMenu = (
+    event: React.MouseEvent<HTMLElement>,
+    day: TimesheetDay,
+    side: 'left' | 'right' = 'left',
+    week?: TimesheetDay[],
+  ) => {
+    setMenu({ anchorEl: event.currentTarget, day: day.day, open: true, side, week });
+  };
+
+  const weekUrlFor = (d: Date): string => {
+    const { bandStart } = apiWeekForDate(d);
+    return `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`;
+  };
+
+  const isWeekBeforeMin = (week: TimesheetDay[]): boolean => {
+    if (!week || week.length === 0) return true;
+    const d = new Date(week[0].year, week[0].monthIndex, week[0].day);
+    const satStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return satStr < MIN_DATE_STR;
+  };
+
+  const handleEditView = () => {
+    closeDayMenu();
+    const clicked =
+      menu.week && menu.week.length > 0
+        ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
+        : undefined;
+    const date = clicked ? new Date(clicked.year, clicked.monthIndex, clicked.day) : new Date();
+    navigateToPath(weekUrlFor(date));
+  };
+
+  const handleCopyFromPrevWeek = () => {
+    closeDayMenu();
+    notify.success(`Entries for ${menu.day} copied from previous week`);
+  };
+
+  const handleApplyTimeOff = () => {
+    closeDayMenu();
+    navigateToPath(`${BasePath.LEAVE}`);
+  };
+
+  const handleOnBehalfOf = () => {
+    closeDayMenu();
+    const clicked =
+      menu.week && menu.week.length > 0
+        ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
+        : undefined;
+    const date = clicked ? new Date(clicked.year, clicked.monthIndex, clicked.day) : new Date();
+    navigateToPath(weekUrlFor(date));
+  };
+
+  const handleAddWeekEntry = (week: TimesheetDay[]) => {
+    const bandStart = toIsoDate(new Date(week[0].year, week[0].monthIndex, week[0].day));
     navigateToPath(
-      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
+      `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
     );
   };
 
-  /* The colour rule shared with the dashboard card: timesheet days draw the
-     line, PTO / public holidays fill the day, rejected days are colourless. */
-  const statusLine = (s: DayStatus): string | null =>
-    FULL_DAY_STATUSES[s] || s === 'rejected' || s === 'none' ? null : STATUS_COLORS[s];
-  const statusFill = (s: DayStatus): string | null =>
-    FULL_DAY_STATUSES[s] ? `${STATUS_COLORS[s]}1f` : null;
+  /* Shared day look */
+  const isToday = (d: TimesheetDay) => {
+    const now = new Date();
+    return (
+      d.inMonth &&
+      d.day === now.getDate() &&
+      d.monthIndex === now.getMonth() &&
+      d.year === now.getFullYear()
+    );
+  };
 
-  /* Days currently visible under the active search. */
-  const cellMatches = (cell: TimesheetDay): boolean => !hasSearch || matchesSearch(cell, search);
+  const getDayTimes = (d: TimesheetDay): string[] => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return dayHours[key] || [];
+  };
 
-  /* ── Period stepping follows the active view ── */
+  const getDayStatus = (d: TimesheetDay): DayStatus => {
+    const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
+    return dayStatuses[key] || d.status;
+  };
+
+  /* ── Period stepping ── */
   const stepPeriod = (direction: -1 | 1) => {
     if (view === 'week') {
       const next = new Date(focus.year, focus.monthIndex, focus.day + direction * 7);
@@ -289,100 +318,167 @@ const TimesheetCalendar = () => {
     setYear((y) => y + direction);
   };
 
-  /* ── Dashboard-style month grid: one month's week rows (Sat → Fri) plus
-     the far-right marker strip with each week's edit / add buttons — the
-     same layout as the timesheet dashboard card. ── */
+  /* The eye button opens the full-year Calendar Details page. */
+  const openCalendarPage = () => navigateToPath(BasePath.TIMESHEET_CALENDAR);
 
-  /* Earliest editable date — the same system start the dashboard enforces:
-     week rows that begin before it keep their marker but read as disabled. */
-  const MIN_DATE_STR = '2026-10-01';
-  const isWeekBeforeMin = (week: CalendarMonthDay[]): boolean => {
-    if (!week || week.length === 0) return true;
-    const d = new Date(week[0].year, week[0].monthIndex, week[0].day);
-    const satStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return satStr < MIN_DATE_STR;
-  };
+  /* Month navigation guards. */
+  const isAtMinYear = year <= 2026;
+  const isAtMinMonth = focus.year < 2026 || (focus.year === 2026 && focus.monthIndex <= 9);
 
-  /* A Sat→Fri row's band: the row's first cell IS the band's Saturday. Link
-     the submit page with that Saturday + the band's Friday; the submit page
-     converts Saturday → the API Monday. */
-  const openWeek = (week: CalendarMonthDay[]) => {
-    const sat = new Date(week[0].year, week[0].monthIndex, week[0].day);
-    const bandStart = toIsoDate(sat);
-    navigateToPath(
-      `${BasePath.TIMESHEET_SUBMIT}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
-    );
-  };
+  const periodLabel = useMemo(() => {
+    const weekDaysLocal = buildCalendarWeek(focus.year, focus.monthIndex, focus.day, STATUS_BY_MONTH);
+    return view === 'year'
+      ? `${year} Calendar`
+      : view === 'month'
+        ? `${MONTH_NAMES[focus.monthIndex]} ${focus.year}`
+        : (() => {
+            const first = weekDaysLocal[0];
+            const last = weekDaysLocal[6];
+            const sameMonth = first.monthIndex === last.monthIndex && first.year === last.year;
+            return sameMonth
+              ? `${first.day}–${last.day} ${MONTH_NAMES[last.monthIndex]} ${last.year}`
+              : `${first.day} ${MONTH_NAMES[first.monthIndex].slice(0, 3)} – ${last.day} ${MONTH_NAMES[last.monthIndex].slice(0, 3)} ${last.year}`;
+          })();
+  }, [view, year, focus.year, focus.monthIndex, focus.day]);
 
-  const renderDgDayCell = (d: CalendarMonthDay, keyPrefix: string, tall = false) => {
-    const status = getDayStatus(d);
+  /* ── Data computations ── */
+  const months = useMemo(() => buildCalendarYear(year, STATUS_BY_MONTH), [year]);
+
+  const monthWeeks = useMemo(
+    () => buildCalendarMonthWeeks(focus.year, focus.monthIndex, STATUS_BY_MONTH),
+    [focus.year, focus.monthIndex],
+  );
+
+  const yearMonths = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, m) => ({
+        monthIndex: m,
+        weeks: buildCalendarMonthWeeks(year, m, STATUS_BY_MONTH),
+      })),
+    [year],
+  );
+
+  const weekDays = useMemo(
+    () => buildCalendarWeek(focus.year, focus.monthIndex, focus.day, STATUS_BY_MONTH),
+    [focus.year, focus.monthIndex, focus.day],
+  );
+
+  const yearTotals = useMemo(() => {
+    const totals: Record<string, number> = {};
+    let entries = 0;
+    months.forEach((m) => {
+      entries += m.entryCount;
+      Object.entries(m.statusCounts).forEach(([status, count]) => {
+        totals[status] = (totals[status] ?? 0) + (count ?? 0);
+      });
+    });
+    return { entries, totals };
+  }, [months]);
+
+  /* ── Day cell rendering (matches dashboard exactly) ── */
+  const renderDayCell = (d: TimesheetDay, idx: number, week?: TimesheetDay[]) => {
     const isOutside = !d.inMonth;
-    const fullDay = FULL_DAY_STATUSES[status];
-    const today = !isOutside && isToday(d.year, d.monthIndex, d.day);
-    const times = getDayTimes(d);
-    const line = statusLine(status);
-    const fill = statusFill(status);
-    const dimmed = hasSearch && !isOutside && !cellMatches(d);
+    const status = getDayStatus(d);
+    const onLeave = !isOutside && hasLeaveApplied(d);
+    const dayTimes = getDayTimes(d);
+    const hasTimesheetHours = dayTimes.length > 0;
+    const canApplyLeave = !isOutside && !onLeave && !hasTimesheetHours;
 
-    return (
+    const statusClass =
+      status === 'missed'
+        ? classes.dayBorderBottomMissed
+        : status === 'draft'
+          ? classes.dayBorderBottomDraft
+          : status === 'pending'
+            ? classes.dayBorderBottomPending
+            : status === 'approved'
+              ? classes.dayBorderBottomApproved
+              : '';
+    const fullDay = FULL_DAY_STATUSES[status];
+    const bgClass = isToday(d) ? classes.todayBg : '';
+
+    const cellContent = (
       <MuiBox
-        key={`${keyPrefix}-${d.year}-${d.monthIndex}-${d.day}`}
-        className={cx(classes.dgDayCell, tall && classes.dgDayCellWeek, dimmed && classes.matchDim)}
-        onClick={isOutside ? undefined : () => openDay(d)}
+        key={`${d.year}-${d.monthIndex}-${d.day}-${idx}`}
+        className={cx(classes.dayCell, statusClass, bgClass)}
         sx={{
-          position: 'relative' as const,
-          cursor: isOutside ? 'default' : 'pointer',
-          ...(fullDay && !today ? { backgroundColor: fill } : null),
-          ...(today ? { backgroundColor: '#f1f5f9' } : null),
-          ...(line ? { borderBottom: `4px solid ${line}` } : null),
+          cursor: canApplyLeave ? 'pointer' : 'default',
+          position: 'relative',
+          ...(fullDay ? { backgroundColor: `${STATUS_COLORS[status]}1f` } : null),
         }}
+        onClick={canApplyLeave ? () => openLeaveModal(d) : undefined}
       >
         <Typography
+          variant='body2'
           className={cx(
-            classes.dgDayNumber,
-            isOutside && classes.dgDayNumberOutside,
-            today && classes.dgDayNumberToday,
+            classes.dayNumber,
+            isOutside && classes.dayNumberOutside,
+            isToday(d) && classes.dayNumberToday,
           )}
         >
           {d.day}
         </Typography>
 
-        {times.length > 0 && (
-          <MuiBox className={classes.dgDayTimes}>
-            {times.map((t, i) => (
-              <Typography key={i} className={classes.dgDayTime}>
+        {dayTimes.length > 0 && (
+          <MuiBox className={classes.dayTimes}>
+            {dayTimes.map((t, i) => (
+              <Typography key={i} className={classes.dayTime}>
                 {t}
               </Typography>
             ))}
           </MuiBox>
         )}
 
-        {/* today grey marker line — sits at the bottom of the cell */}
-        {today && !fullDay && <MuiBox className={classes.dgTodayMarker} />}
+        {/* today grey marker line */}
+        {isToday(d) && !fullDay && <MuiBox className={classes.todayMarkerLine} />}
       </MuiBox>
+    );
+
+    if (!canApplyLeave) return cellContent;
+
+    return (
+      <Tooltip
+        title='click and Apply for leave'
+        placement='top'
+        arrow
+        enterDelay={200}
+        leaveDelay={100}
+      >
+        <Box sx={{ display: 'inline-block', cursor: 'pointer' }}>{cellContent}</Box>
+      </Tooltip>
     );
   };
 
-  const renderDgWeekRow = (week: CalendarMonthDay[], keyPrefix: string, tall = false) => {
+  /* ── Calendar week row ── */
+  const renderWeekRow = (week: TimesheetDay[], keyPrefix: string) => {
+    const inMonthDays = week.filter((d) => d.inMonth);
     const disabled = isWeekBeforeMin(week);
     return (
       <MuiBox
         key={`${keyPrefix}-w${week[0]?.year}-${week[0]?.monthIndex}-${week[0]?.day}`}
-        className={classes.dgWeek}
+        className={classes.calendarWeek}
       >
-        {week.map((d) => renderDgDayCell(d, keyPrefix, tall))}
+        {week.map((d, i) => renderDayCell(d, i, week))}
         <MuiBox
-          className={cx(classes.dgWeekMarks, disabled && classes.dgWeekMarksFaded)}
+          className={cx(classes.weekMarkColumn, disabled && classes.weekMarkFaded)}
           sx={{ cursor: disabled ? 'default' : 'pointer' }}
         >
           <Tooltip
-            title={disabled ? 'No entries available before October 2026' : 'View or edit this week'}
+            title={
+              disabled
+                ? 'No entries available before October 2026'
+                : 'Click and view the week options'
+            }
             placement='right'
             arrow
           >
             <MuiBox
-              className={classes.dgWeekMark}
-              onClick={disabled ? undefined : () => openWeek(week)}
+              className={classes.weekMark}
+              onClick={
+                disabled
+                  ? undefined
+                  : (e: React.MouseEvent<HTMLElement>) => openDayMenu(e, inMonthDays[0] || week[0], 'right', week)
+              }
             >
               <EditIcon sx={{ fontSize: 16, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
             </MuiBox>
@@ -391,14 +487,14 @@ const TimesheetCalendar = () => {
             title={
               disabled
                 ? 'No entries available before October 2026'
-                : "Add this week's timesheet entry"
+                : "Edit/View this week's timesheet entry"
             }
             placement='right'
             arrow
           >
             <MuiBox
-              className={classes.dgWeekMark}
-              onClick={disabled ? undefined : () => openWeek(week)}
+              className={classes.weekMark}
+              onClick={disabled ? undefined : () => handleAddWeekEntry(week)}
             >
               <AddIcon sx={{ fontSize: 16, color: disabled ? '#cbd5e1' : STATUS_COLORS.draft }} />
             </MuiBox>
@@ -408,114 +504,76 @@ const TimesheetCalendar = () => {
     );
   };
 
-  const renderMonthGrid = (
-    weeks: CalendarMonthDay[][],
-    keyPrefix: string,
-    title?: string,
-    dimmed = false,
-    tall = false,
-  ) => (
-    <MuiBox key={keyPrefix} className={cx(classes.dgMonthBlock, dimmed && classes.matchDim)}>
-      {title && <Typography className={classes.dgMonthTitle}>{title}</Typography>}
-      <MuiBox className={classes.dgGridRow}>
+  /* ── Month view ── */
+  const renderMonthView = () => (
+    <MuiBox className={classes.calendarGrid}>
+      <MuiBox className={classes.gridRow}>
         {WEEKDAY_NAMES.map((wd) => (
-          <MuiBox key={wd} className={classes.dgWeekdayCell}>
+          <MuiBox key={wd} className={classes.weekdayCell}>
             {wd}
           </MuiBox>
         ))}
-        {/* the marker strip has no header of its own */}
-        <MuiBox className={classes.dgWeekMarkSpacer} />
+        <MuiBox className={classes.weekMarkSpacer} />
       </MuiBox>
-      {weeks.map((w, wi) => renderDgWeekRow(w, `${keyPrefix}-${wi}`, tall))}
+      {monthWeeks.map((w, wi) => renderWeekRow(w, `mv-${focus.year}-${focus.monthIndex}-${wi}`))}
     </MuiBox>
   );
 
-  /* A month block is dimmed when neither its name nor any in-month day
-     matches the active search. */
-  const monthBlockDimmed = (
-    monthIndex: number,
-    weeks: CalendarMonthDay[][],
-    y: number,
-  ): boolean => {
-    if (!hasSearch) return false;
-    const words = search.trim().toLowerCase().split(/\s+/);
-    const nameFacets = [
-      MONTH_NAMES[monthIndex].toLowerCase(),
-      MONTH_NAMES[monthIndex].toLowerCase().slice(0, 3),
-      String(y),
-    ];
-    if (words.every((w) => nameFacets.some((f) => f.includes(w)))) return false;
-    return !weeks.flat().some((c) => c.inMonth && cellMatches(c));
+  /* ── Year view: 12 mini-month calendars, 2-per-row ── */
+  const renderYearView = () => (
+    <MuiBox className={classes.yearGrid}>
+      {yearMonths.map(({ monthIndex, weeks }) => (
+        <MuiBox key={`ym-${year}-${monthIndex}`} className={classes.monthCard}>
+          <MuiBox className={classes.monthCardHeader}>
+            <Typography className={classes.monthCardTitle}>{`${MONTH_NAMES[monthIndex]} ${year}`}</Typography>
+          </MuiBox>
+          <MuiBox className={classes.weekdayRow}>
+            {WEEKDAY_NAMES.map((wd) => (
+              <MuiBox key={wd} className={classes.weekdayCell}>
+                {wd}
+              </MuiBox>
+            ))}
+          </MuiBox>
+          {weeks.map((w, wi) => renderWeekRow(w, `ym-${year}-${monthIndex}-${wi}`))}
+        </MuiBox>
+      ))}
+    </MuiBox>
+  );
+
+  /* ── Week view: single week row ── */
+  const renderWeekView = () => {
+    const week = weekDays.map((d) => ({ ...d, times: d.times ?? [] }));
+    return (
+      <MuiBox className={classes.calendarGrid}>
+        <MuiBox className={classes.gridRow}>
+          {WEEKDAY_NAMES.map((wd) => (
+            <MuiBox key={wd} className={classes.weekdayCell}>
+              {wd}
+            </MuiBox>
+          ))}
+          <MuiBox className={classes.weekMarkSpacer} />
+        </MuiBox>
+        {renderWeekRow(week, `wk-${focus.year}-${focus.monthIndex}-${focus.day}`)}
+      </MuiBox>
+    );
   };
 
-  /* ── Month view: the single focused month, rendered exactly like the
-     dashboard's calendar card ── */
-  const renderMonthView = () => (
-    <MuiBox className={classes.calendarCard}>
-      {renderMonthGrid(monthWeeks, `m-${focus.year}-${focus.monthIndex}`)}
-    </MuiBox>
-  );
-
-  /* ── Year view: all twelve months of the year, each in the dashboard's
-     calendar-card layout, two tables per row in the shared card shell ── */
-  const renderYearView = () => (
-    <MuiBox className={classes.calendarCard}>
-      <MuiBox className={classes.yearGrid}>
-        {yearMonths.map(({ monthIndex, weeks }) =>
-          renderMonthGrid(
-            weeks,
-            `y-${year}-${monthIndex}`,
-            `${MONTH_NAMES[monthIndex]} ${year}`,
-            monthBlockDimmed(monthIndex, weeks, year),
-          ),
-        )}
-      </MuiBox>
-    </MuiBox>
-  );
-
-  /* ── Week view: the focused week rendered in the dashboard's calendar
-     grid — the same navy weekday band, day cells, status rules and the
-     far-right edit / add marker strip as the month view, with a single
-     week row ── */
-  const renderWeekView = () => (
-    <MuiBox className={classes.calendarCard}>
-      {renderMonthGrid(
-        [weekDays.map((d) => ({ ...d, times: d.times ?? [] }))],
-        `wk-${focus.year}-${focus.monthIndex}-${focus.day}`,
-        periodLabel,
-        false,
-        true,
-      )}
-    </MuiBox>
-  );
-
-  const periodLabel =
-    view === 'year'
-      ? `${year} Calendar`
-      : view === 'month'
-        ? `${MONTH_NAMES[focus.monthIndex]} ${focus.year}`
-        : (() => {
-            const first = weekDays[0];
-            const last = weekDays[6];
-            const sameMonth = first.monthIndex === last.monthIndex && first.year === last.year;
-            return sameMonth
-              ? `${first.day}–${last.day} ${MONTH_NAMES[last.monthIndex]} ${last.year}`
-              : `${first.day} ${MONTH_NAMES[first.monthIndex].slice(0, 3)} – ${last.day} ${MONTH_NAMES[last.monthIndex].slice(0, 3)} ${last.year}`;
-          })();
+  /* The label shown in the header badge */
+  const viewLabel = view === 'week' ? 'Week' : view === 'month' ? 'Month' : 'Year';
 
   return (
     <Box className={classes.container}>
       {fetchCount > 0 && <Loader text='Fetching timesheet status...' />}
+
       <PageHeader
         title='Calendar Details'
         description='The full timesheet calendar — every entry, holiday and missed day at a glance.'
         className={classes.pageHeader}
       />
 
-      {/* ── Toolbar area: two rows — back button top-right, then the
-           period stepper (left) + search + view tabs (right) ── */}
+      {/* ── Toolbar area: two rows ── */}
       <MuiBox className={classes.toolbarArea}>
-        {/* back button, top-right only */}
+        {/* Back button, top-right */}
         <MuiBox className={classes.toolbarTopRight}>
           <Button
             size='small'
@@ -530,13 +588,16 @@ const TimesheetCalendar = () => {
           {/* period stepper on the left */}
           <MuiBox className={classes.periodStepper}>
             <Tooltip title={`Previous ${view}`} arrow>
-              <IconButton
-                className={classes.navButton}
-                aria-label={`Previous ${view}`}
-                onClick={() => stepPeriod(-1)}
-              >
-                <NavigateBeforeIcon sx={{ fontSize: 18 }} />
-              </IconButton>
+              <span>
+                <IconButton
+                  className={classes.navButton}
+                  aria-label={`Previous ${view}`}
+                  onClick={() => stepPeriod(-1)}
+                  disabled={view === 'year' && isAtMinYear}
+                >
+                  <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </span>
             </Tooltip>
             <Typography className={classes.periodLabel}>{periodLabel}</Typography>
             <Tooltip title={`Next ${view}`} arrow>
@@ -550,10 +611,9 @@ const TimesheetCalendar = () => {
             </Tooltip>
           </MuiBox>
 
-          {/* spacer pushes the right group to the far edge */}
           <MuiBox sx={{ flex: 1 }} />
 
-          {/* search + view tabs grouped on the right — view buttons first, then search */}
+          {/* search + view tabs grouped on the right */}
           <MuiBox sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <MuiBox className={classes.viewTabs} role='tablist' aria-label='Calendar view'>
               {CALENDAR_VIEW_OPTIONS.map((opt) => (
@@ -578,18 +638,10 @@ const TimesheetCalendar = () => {
         </MuiBox>
       </MuiBox>
 
-      {/* ── KPI strip: the year roll-up as stat cards. Each card carries a
-          4px accent bar down its left edge, tinted with the status colour
-          (the "Entries" total reads navy) — the page header's accent-bar
-          language, so the cards read the same colour system as the grid.
-          All statuses use the thin line swatch for consistency. ── */}
+      {/* ── KPI strip ── */}
       <MuiBox className={classes.kpisGrid}>
         <MuiBox className={classes.kpiCard}>
-          <span
-            className={classes.kpiAccent}
-            style={{ backgroundColor: '#1e2a5e' }}
-            aria-hidden='true'
-          />
+          <span className={classes.kpiAccent} style={{ backgroundColor: '#1e2a5e' }} aria-hidden='true' />
           <MuiBox className={classes.kpiHeader}>
             <Typography className={classes.kpiLabel}>Entries in {year}</Typography>
           </MuiBox>
@@ -617,7 +669,135 @@ const TimesheetCalendar = () => {
         })}
       </MuiBox>
 
-      {view === 'week' ? renderWeekView() : view === 'month' ? renderMonthView() : renderYearView()}
+      {/* ── Calendar card with header bar ── */}
+      <MuiBox className={classes.card}>
+        <MuiBox className={classes.calendarHeaderBar}>
+          {/* left: view badge */}
+          <MuiBox className={classes.headerStart}>
+            <MuiBox className={classes.viewBadge}>
+              <CalendarMonthOutlinedIcon className={classes.viewBadgeIcon} />
+              <span>{viewLabel}</span>
+            </MuiBox>
+          </MuiBox>
+
+          {/* centre: prev / label / next nav buttons */}
+          <MuiBox className={classes.headerCenter}>
+            <Stack className={classes.calendarHeader} direction='row' spacing={1.5} alignItems='center'>
+              <Tooltip
+                title={
+                  view === 'year'
+                    ? 'Cannot go before 2026'
+                    : view === 'month'
+                      ? isAtMinMonth
+                        ? 'Cannot go before October 2026'
+                        : 'Previous month'
+                      : 'Previous week'
+                }
+                arrow
+              >
+                <span>
+                  <IconButton
+                    className={classes.navButton}
+                    onClick={() => stepPeriod(-1)}
+                    disabled={view === 'year' ? isAtMinYear : view === 'month' ? isAtMinMonth : false}
+                  >
+                    <NavigateBeforeIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Typography className={classes.monthLabel}>{periodLabel}</Typography>
+              <Tooltip title={`Next ${view}`} arrow>
+                <IconButton className={classes.navButton} onClick={() => stepPeriod(1)}>
+                  <NavigateNextIcon sx={{ fontSize: 18 }} />
+                </IconButton>
+              </Tooltip>
+            </Stack>
+          </MuiBox>
+
+          {/* right: caption + eye button */}
+          <MuiBox className={classes.headerEnd}>
+            <MuiBox className={classes.viewSwitcherLabel}>Calendar view page</MuiBox>
+            <Tooltip title='Open the full-year calendar page' arrow>
+              <IconButton
+                size='small'
+                aria-label='Open the full-year calendar page'
+                className={classes.viewSwitcherButton}
+                onClick={openCalendarPage}
+              >
+                <OpenInNewIcon sx={{ fontSize: 17 }} />
+              </IconButton>
+            </Tooltip>
+          </MuiBox>
+        </MuiBox>
+
+        {view === 'week' ? renderWeekView() : view === 'month' ? renderMonthView() : renderYearView()}
+
+        {/* ── Legend ── */}
+        <MuiBox className={classes.legend}>
+          <MuiBox className={classes.legendItem}>
+            <span className={classes.legendLine} style={{ backgroundColor: '#94a3b8' }} />
+            Today
+          </MuiBox>
+          {[
+            { label: 'Draft', color: STATUS_COLORS.draft },
+            { label: 'Pending for Approval', color: STATUS_COLORS.pending },
+            { label: 'Approved', color: STATUS_COLORS.approved },
+            { label: 'Missed Entry', color: STATUS_COLORS.missed },
+          ].map(({ label, color }) => (
+            <MuiBox key={label} className={classes.legendItem}>
+              <span className={classes.legendLine} style={{ backgroundColor: color }} />
+              {label}
+            </MuiBox>
+          ))}
+          {[
+            { label: 'PTO', color: STATUS_COLORS.pto },
+            { label: 'Public Holiday', color: STATUS_COLORS.holiday },
+          ].map(({ label, color }) => (
+            <MuiBox key={label} className={classes.legendItem}>
+              <span className={classes.legendLine} style={{ backgroundColor: color }} />
+              {label}
+            </MuiBox>
+          ))}
+        </MuiBox>
+      </MuiBox>
+
+      {/* ── Apply Leave modal ── */}
+      <CreateLeaveModal
+        open={leaveModalOpen}
+        onClose={handleLeaveModalClose}
+        onSuccess={handleLeaveSuccess}
+        leaveTypes={leaveBalances.map((b) => b.leaveType)}
+        initialStartDate={selectedLeaveDate}
+        initialEndDate={selectedLeaveDate}
+      />
+
+      {/* ── Day edit/view popup ── */}
+      <Menu
+        anchorEl={menu.anchorEl}
+        open={menu.open}
+        onClose={closeDayMenu}
+        className={classes.dayMenu}
+        anchorOrigin={
+          menu.side === 'right'
+            ? { vertical: 'center', horizontal: 'right' }
+            : { vertical: 'bottom', horizontal: 'right' }
+        }
+        transformOrigin={
+          menu.side === 'right'
+            ? { vertical: 'center', horizontal: 'left' }
+            : { vertical: 'top', horizontal: 'right' }
+        }
+      >
+        <MenuItem onClick={() => menu.week && handleAddWeekEntry(menu.week)} className={classes.dayMenuItem}>
+          Copy from favourites
+        </MenuItem>
+        <MenuItem onClick={handleApplyTimeOff} className={classes.dayMenuItem}>
+          Apply Time Off
+        </MenuItem>
+        <MenuItem onClick={handleOnBehalfOf} className={classes.dayMenuItem}>
+          Enter Timesheet on Behalf of a Colleague
+        </MenuItem>
+      </Menu>
     </Box>
   );
 };
