@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Box, Typography } from '@serviceops/component';
-import { Dialog, DialogContent, DialogActions, alpha, darken } from '@mui/material';
+import { Dialog, DialogContent, DialogActions, darken } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { ConfigFormDialogProps } from './util';
 
@@ -18,6 +18,7 @@ export const ConfigFormDialog = ({
   editSubtitle,
   submitDisabled,
   submitLabel,
+  submitColor,
   hideActions,
   maxWidth = 'sm',
   headerActions,
@@ -113,7 +114,11 @@ export const ConfigFormDialog = ({
             variant='contained'
             onClick={onSubmit}
             disabled={submitDisabled}
-            sx={{ textTransform: 'none', width: { xs: '100%', sm: 'auto' } }}
+            sx={{
+              textTransform: 'none',
+              width: { xs: '100%', sm: 'auto' },
+              ...(submitColor ? { bgcolor: submitColor, '&:hover': { bgcolor: submitColor } } : {}),
+            }}
           >
             {resolvedSubmitLabel}
           </Button>
@@ -138,73 +143,41 @@ export const ConfigDeleteDialog = ({
   open,
   onClose,
   onConfirm,
+  entityName,
   itemName,
   message,
-}: ConfigDeleteDialogProps) => (
-  <Dialog
-    open={open}
-    onClose={onClose}
-    maxWidth='xs'
-    fullWidth
-    disableEscapeKeyDown
-    disableEnforceFocus
-    TransitionProps={{ unmountOnExit: true }}
-    PaperProps={{ sx: { borderRadius: 3, overflow: 'hidden' } }}
-  >
-    <Box sx={{ px: 2.5, pt: 2.5, pb: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-      <Box
-        sx={{
-          width: 36,
-          height: 36,
-          borderRadius: 1.5,
-          bgcolor: alpha('#dc2626', 0.1),
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <DeleteOutlineIcon sx={{ color: '#dc2626', fontSize: '1.1rem' }} />
-      </Box>
-      <Box>
-        <Typography fontWeight={700} fontSize='0.95rem'>
-          Delete
-        </Typography>
-        <Typography variant='caption' color='text.secondary'>
-          This action cannot be undone
-        </Typography>
-      </Box>
-    </Box>
-
-    <DialogContent sx={{ px: 2.5, pt: 1, pb: 1.5 }}>
-      {message ?? (
-        <Typography variant='body2' color='text.secondary'>
-          Are you sure you want to delete{' '}
-          {itemName && (
-            <Typography component='span' fontWeight={700} color='text.primary' variant='body2'>
-              {itemName}
-            </Typography>
-          )}
-          {itemName ? '?' : 'this record?'} All associated data will be permanently removed.
+  confirmLabel,
+}: ConfigDeleteDialogProps) => {
+  const defaultMessage = (
+    <Typography variant='body2' color='text.secondary'>
+      Are you sure you want to delete{' '}
+      {itemName && (
+        <Typography component='span' fontWeight={700} color='text.primary' variant='body2'>
+          {itemName}
         </Typography>
       )}
-    </DialogContent>
+      {itemName ? '?' : 'this record?'} All associated data will be permanently removed.
+    </Typography>
+  );
 
-    <DialogActions sx={{ px: 2.5, py: 1.5, gap: 1, flexDirection: { xs: 'column', sm: 'row' } }}>
-      <Button
-        onClick={onClose}
-        variant='outlined'
-        sx={{ textTransform: 'none', width: { xs: '100%', sm: 'auto' } }}
-      >
-        Cancel
-      </Button>
-      <Button
-        variant='contained'
-        color='error'
-        onClick={onConfirm}
-        sx={{ textTransform: 'none', width: { xs: '100%', sm: 'auto' } }}
-      >
-        Delete
-      </Button>
-    </DialogActions>
-  </Dialog>
-);
+  return (
+    <ConfigFormDialog
+      open={open}
+      onClose={onClose}
+      onSubmit={onConfirm}
+      isEdit={false}
+      icon={<DeleteOutlineIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+      accent='#dc2626'
+      title={entityName ?? 'Record'}
+      newTitle={`Delete ${entityName ?? 'Record'}`}
+      subtitle='This action cannot be undone'
+      submitLabel={confirmLabel ?? 'Delete'}
+      submitColor='#dc2626'
+      maxWidth='xs'
+    >
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+        {message ?? defaultMessage}
+      </Box>
+    </ConfigFormDialog>
+  );
+};

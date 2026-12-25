@@ -90,8 +90,8 @@ import {
 } from '../Configuration/shared/RichTextEditor';
 import {
   ConfigFormDialog,
-  ConfigDeleteDialog,
 } from '../Configuration/dialogs/ConfigDialogs/ConfigDialogs';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import { useStyles } from './styles';
 import LeaveDashboard from '../LeaveDashboard/LeaveDashboard';
@@ -3546,22 +3546,33 @@ const Timesheet = () => {
         </Box>
       </ConfigFormDialog>
 
-      {/* ── Delete-confirmation modal (per-row trash / Remove line) ── */}
-      {/* shared delete-confirmation dialog, matching the Configuration
-          admin-controls / table delete pattern (@serviceops/configdialogs) */}
-      <ConfigDeleteDialog
+      {/* ── Delete-confirmation dialog (ConfigFormDialog with red accent, matching
+          the ApprovedEstimateFormDialog pattern) ── */}
+      <ConfigFormDialog
         open={deleteConfirm.open}
         onClose={closeDeleteConfirm}
-        onConfirm={confirmDelete}
-        entityName='Timesheet line'
-        itemName={deleteConfirm.label}
-        message={
-          <>
-            Are you sure you want to delete {deleteConfirm.label}? It will be removed from the
-            current week&rsquo;s timesheet.
-          </>
-        }
-      />
+        onSubmit={confirmDelete}
+        isEdit={false}
+        icon={<DeleteOutlineIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#dc2626'
+        title='Timesheet line'
+        newTitle='Delete'
+        subtitle='This action cannot be undone'
+        submitLabel='Delete'
+        submitColor='#dc2626'
+        submitDisabled={false}
+        maxWidth='xs'
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
+            Are you sure you want to delete{' '}
+            <Typography component='span' fontWeight={700} color='text.primary' variant='body2'>
+              {deleteConfirm.label}
+            </Typography>{' '}
+            from the current week&rsquo;s timesheet? This action cannot be undone.
+          </Typography>
+        </Box>
+      </ConfigFormDialog>
 
       {/* ── Note (external / internal) dialog — type-differentiated ── */}
       {noteDialog.open && (
