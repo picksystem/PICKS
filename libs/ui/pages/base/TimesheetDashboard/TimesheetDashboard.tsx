@@ -40,6 +40,13 @@ import {
 } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 
+/* Status → colour mapping for the holidays/PTO list items. */
+const LEAVE_STATUS_COLORS: Record<string, string> = {
+  public: '#7c3aed',
+  approved: '#008a00',
+  submitted: '#d97706',
+};
+
 /* Saturday-first column order (weekend leads, weekdays follow), matching the
    calendar reference: Sat, Sun, Mon, Tue, Wed, Thu, Fri. */
 const WEEKDAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -725,28 +732,80 @@ const TimesheetDashboard = () => {
           ))}
         </MuiBox>
 
-        {/* ── Holidays card ── */}
+        {/* ── Holidays and Personal Time Off (PTO) card ── */}
         <MuiBox className={classes.card}>
           <Stack direction='row' alignItems='center' justifyContent='space-between'>
             <Typography className={classes.cardTitle} sx={{ marginBottom: 0 }}>
-              Holidays
+              Holidays and Personal Time Off (PTO)
             </Typography>
             <IconButton size='small' onClick={() => notify.info('Calendar coming soon')}>
               <CalendarMonthIcon sx={{ fontSize: 18 }} />
             </IconButton>
           </Stack>
 
-          {holidays.map((h) => (
-            <Stack key={h.id} direction='row' spacing={1} sx={{ mb: 1 }}>
-              <MuiBox className={classes.eventDateBox}>
-                <Typography className={classes.eventDateDay}>{h.day}</Typography>
-                <Typography className={classes.eventDateMonth}>{h.month}</Typography>
+          {(() => {
+            const today = dayjs().startOf('day');
+
+            const personalLeaves = leaveRequests
+              .flatMap((r) => {
+                const start = dayjs(r.startDate);
+                const end = r.endDate ? dayjs(r.endDate) : start;
+                const days: { id: string; dateStr: string; month: string; day: string; title: string; leaveStatus: string }[] = [];
+                let cursor = start;
+                while (cursor.isSame(end, 'day') || cursor.isBefore(end, 'day')) {
+                  days.push({
+                    id: `${r.id}-${cursor.format('YYYY-MM-DD')}`,
+                    dateStr: cursor.format('YYYY-MM-DD'),
+                    month: cursor.format('MMM').toUpperCase(),
+                    day: cursor.format('D'),
+                    title: r.leaveType,
+                    leaveStatus: r.status,
+                  });
+                  cursor = cursor.add(1, 'day');
+                }
+                return days;
+              });
+
+            const combined = [...personalLeaves]
+              .filter((item) => dayjs(item.dateStr).isSame(today, 'day') || dayjs(item.dateStr).isAfter(today))
+              .sort((a, b) => a.dateStr.localeCompare(b.dateStr) || a.title.localeCompare(b.title));
+
+            if (combined.length === 0) {
+              return (
+                <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+                  No upcoming holidays or leave requests
+                </Typography>
+              );
+            }
+
+            return (
+              <MuiBox className={classes.holidayListBody}>
+                {combined.map((item) => {
+                  const dotColor = LEAVE_STATUS_COLORS[item.leaveStatus] || '#7c3aed';
+                  return (
+                    <Stack key={item.id} direction='row' spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
+                      <MuiBox className={classes.eventDateBox}>
+                        <Typography className={classes.eventDateDay}>{item.day}</Typography>
+                        <Typography className={classes.eventDateMonth}>{item.month}</Typography>
+                      </MuiBox>
+                      <MuiBox
+                        sx={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          backgroundColor: dotColor,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Typography variant='body2' sx={{ fontWeight: 500, alignSelf: 'center' }}>
+                        {item.title}
+                      </Typography>
+                    </Stack>
+                  );
+                })}
               </MuiBox>
-              <Typography variant='body2' sx={{ fontWeight: 500, alignSelf: 'center' }}>
-                {h.title}
-              </Typography>
-            </Stack>
-          ))}
+            );
+          })()}
         </MuiBox>
       </MuiBox>
 

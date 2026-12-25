@@ -78,6 +78,7 @@ export interface HolidayItem {
   month: string;
   day: string;
   title: string;
+  leaveStatus?: 'public' | 'approved' | 'submitted';
 }
 
 export interface EventItem {

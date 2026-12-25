@@ -525,6 +525,23 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     color: '#64748b',
   },
 
+  /* The scrollable list body inside the Holidays/PTO card. */
+  holidayListBody: {
+    maxHeight: 280,
+    overflowY: 'auto' as const,
+    marginTop: theme.spacing(0.5),
+    '&::-webkit-scrollbar': {
+      width: 6,
+    },
+    '&::-webkit-scrollbar-thumb': {
+      backgroundColor: '#cbd5e1',
+      borderRadius: 3,
+    },
+    '&::-webkit-scrollbar-track': {
+      backgroundColor: 'transparent',
+    },
+  },
+
   /* ── Day popup menu ─────────────────────────────────────────── */
   dayMenu: {
     '& .MuiMenu-paper': {
