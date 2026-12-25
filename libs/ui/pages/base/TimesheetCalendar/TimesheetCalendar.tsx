@@ -65,7 +65,6 @@ const TimesheetCalendar = () => {
   const [triggerGetTimesheet] = useLazyGetTimesheetQuery();
   const [dayHours, setDayHours] = useState<Record<string, string[]>>({});
   const [dayStatuses, setDayStatuses] = useState<Record<string, DayStatus>>({});
-  const [fetchCount, setFetchCount] = useState(0);
   const [refreshTick, setRefreshTick] = useState(0);
 
   /* Earliest editable date — timesheet data starts from October 2026. */
@@ -107,7 +106,6 @@ const TimesheetCalendar = () => {
 
     const fetchPromises: Promise<void>[] = [];
     needed.forEach((weekStart) => {
-      setFetchCount((c) => c + 1);
       fetchPromises.push(
         triggerGetTimesheet({ weekStart })
           .unwrap()
@@ -153,10 +151,7 @@ const TimesheetCalendar = () => {
               return next;
             });
           })
-          .catch(() => { /* leave hours empty on error */ })
-          .finally(() => {
-            setFetchCount((c) => c - 1);
-          }),
+          .catch(() => { /* leave hours empty on error */ }),
       );
     });
     return () => { /* no cleanup needed — RTK Query handles dedup */ };
@@ -563,7 +558,7 @@ const TimesheetCalendar = () => {
 
   return (
     <Box className={classes.container}>
-      {fetchCount > 0 && <Loader text='Fetching timesheet status...' />}
+      {Object.keys(dayHours).length === 0 && <Loader text='Fetching timesheet status...' />}
 
       <PageHeader
         title='Calendar Details'

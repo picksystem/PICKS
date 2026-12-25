@@ -30,13 +30,15 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import InfoIcon from '@mui/icons-material/Info';
 import EditIcon from '@mui/icons-material/Edit';
 import { GenericPanel, type TableConfig } from '@serviceops/genericpanel';
-import { useAuth, useNotification } from '@serviceops/hooks';
+import { useAuth, useNotification, useAppNavigation } from '@serviceops/hooks';
+import { constants } from '@serviceops/utils';
 import {
   useGetLeaveBalanceQuery,
   useGetLeaveRequestsQuery,
   useCancelLeaveRequestMutation,
   useUpdateLeaveRequestMutation,
 } from '@serviceops/services';
+import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
 import {
   ILeaveBalance,
@@ -199,6 +201,8 @@ const EditLeaveDialog = ({
 const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const { classes } = useStyles();
   const notify = useNotification();
+  const { navigateToPath } = useAppNavigation();
+  const { BasePath } = constants;
   const { user } = useAuth();
 
   const [createOpen, setCreateOpen] = useState(false);
@@ -315,6 +319,11 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
     refetchRequests();
     refetchBalance();
     notify.success('Leave request submitted for approval');
+  };
+
+  /* Back to the timesheet page. */
+  const handleBack = () => {
+    navigateToPath(BasePath.TIMESHEET);
   };
 
   /* GenericPanel columns — typed the way the panel expects; each `format`
@@ -544,6 +553,17 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
           className={classes.pageHeader}
         />
       )}
+
+      {/* Back button — below the page header, bottom-right corner. */}
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+        <Button
+          size='small'
+          variant='outlined'
+          startIcon={<NavigateBeforeIcon sx={{ fontSize: 16 }} />}
+          label='Back'
+          onClick={handleBack}
+        />
+      </Box>
 
       {/* ── Leave-balance card row (live balances + derived totals) ──
           Reference layout: label (left) + value (right) on one row, with a

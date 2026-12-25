@@ -344,7 +344,8 @@ const TimesheetDashboard = () => {
 
   const handleApplyTimeOff = () => {
     closeDayMenu();
-    navigateToPath(`${BasePath.LEAVE}`);
+    setLeaveModalOpen(true);
+    setSelectedLeaveDate('');
   };
 
   const handleOnBehalfOf = () => {
@@ -570,7 +571,7 @@ const TimesheetDashboard = () => {
 
   return (
     <Box className={classes.container}>
-      {fetchCount > 0 && <Loader text='Fetching timesheet status...' />}
+      {Object.keys(dayHours).length === 0 && <Loader text='Fetching timesheet status...' />}
       {/* ── Page header (matches existing base-page header style) ── */}
       <PageHeader
         title='Timesheet'
