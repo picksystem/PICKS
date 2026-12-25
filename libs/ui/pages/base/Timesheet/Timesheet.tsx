@@ -2376,7 +2376,7 @@ const Timesheet = () => {
     }
     const payload: ISaveTimesheetInput = {
       weekStart,
-      status: 'draft' as ITimesheetStatus,
+      status: 'open' as ITimesheetStatus,
       externalNote: weekExternalNote || null,
       internalNote: weekInternalNote || null,
       lines: filled.map(toSaveLine),
@@ -3518,58 +3518,33 @@ const Timesheet = () => {
         </Typography>
       </Modal>
 
-      {/* ── Withdraw comment dialog ── */}
-      <Modal
+      {/* ── Withdraw comment dialog (ConfigFormDialog + RichTextEditor, matching
+          the ApprovedEstimateFormDialog pattern) ── */}
+      <ConfigFormDialog
         open={withdrawOpen}
         onClose={() => !isSubmittingWithdraw && setWithdrawOpen(false)}
-        title='Withdraw Timesheet'
+        onSubmit={confirmWithdraw}
+        isEdit={false}
+        icon={<UndoIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent={APPROVED_ESTIMATES_ACCENT}
+        title='Timesheet'
+        newTitle='Withdraw Timesheet'
+        subtitle='Provide a reason for withdrawing this timesheet'
+        submitLabel='Withdraw'
+        submitDisabled={isSubmittingWithdraw || !withdrawComment.trim()}
         maxWidth='sm'
-        footer={
-          <Stack
-            direction='row'
-            spacing={1}
-            justifyContent='center'
-            className={classes.modalFooter}
-          >
-            <Button
-              variant='outlined'
-              size='small'
-              label='Cancel'
-              onClick={() => setWithdrawOpen(false)}
-              disabled={isSubmittingWithdraw}
-            />
-            <Button
-              variant='contained'
-              color='warning'
-              size='small'
-              label='Withdraw'
-              onClick={confirmWithdraw}
-              disabled={isSubmittingWithdraw || !withdrawComment.trim()}
-            />
-          </Stack>
-        }
       >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-          <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
-            Please provide a reason for withdrawing this timesheet. This will be sent for approval
-            and the sheet will be returned to editable status.
-          </Typography>
-          <TextField
-            label='Withdraw Reason'
-            multiline
-            rows={3}
-            fullWidth
-            value={withdrawComment}
-            onChange={(e) => setWithdrawComment(e.target.value)}
-            placeholder='Enter your reason for withdrawing...'
-            disabled={isSubmittingWithdraw}
-            inputProps={{ maxLength: 500 }}
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <RichTextEditor
+            value={{ segments: parseRichText(withdrawComment).segments }}
+            onChange={(value) => setWithdrawComment(serializeRichText(value.segments))}
+            showFooterActions={false}
+            title='Withdraw Reason'
+            description='Please provide a reason for withdrawing this timesheet. This will be sent for approval and the sheet will be returned to editable status.'
+            required
           />
-          <Typography variant='caption' color='text.secondary' sx={{ textAlign: 'right' }}>
-            {withdrawComment.length}/500
-          </Typography>
         </Box>
-      </Modal>
+      </ConfigFormDialog>
 
       {/* ── Delete-confirmation modal (per-row trash / Remove line) ── */}
       {/* shared delete-confirmation dialog, matching the Configuration

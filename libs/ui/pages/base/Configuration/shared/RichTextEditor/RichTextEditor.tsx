@@ -1,5 +1,5 @@
 import React, { useRef, useCallback, useEffect } from 'react';
-import { Box, IconButton, Button, Tooltip, Divider } from '@serviceops/component';
+import { Box, IconButton, Button, Tooltip, Divider, Typography } from '@serviceops/component';
 import FormatBoldIcon from '@mui/icons-material/FormatBold';
 import StickyNote2Icon from '@mui/icons-material/StickyNote2';
 import FormatItalicIcon from '@mui/icons-material/FormatItalic';
@@ -26,6 +26,7 @@ interface Props {
   accent?: string;
   placeholder?: string;
   title?: string;
+  description?: string;
   showFooterActions?: boolean;
   icon?: React.ReactNode;
   error?: boolean;
@@ -109,6 +110,7 @@ const RichTextEditor = ({
   onChange,
   accent = '#2d5ebb',
   title = 'Internal Note',
+  description,
   showFooterActions = true,
   icon,
   error = false,
@@ -341,6 +343,15 @@ const RichTextEditor = ({
           }}
         />
       </Box>
+
+      {description && (
+        <Typography
+          variant='caption'
+          sx={{ color: 'text.secondary', display: 'block', mt: 0.75, px: 0.5 }}
+        >
+          {description}
+        </Typography>
+      )}
 
       {showFooterActions && (
         <Box sx={{ display: 'flex', gap: 1, mt: 1.5, justifyContent: 'flex-end' }}>

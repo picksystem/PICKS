@@ -56,7 +56,7 @@ export const timesheetApi = baseApi.injectEndpoints({
         url: '/api/user/timesheet/withdraw',
         method: 'POST',
         params: { weekStart },
-        body: { reason },
+        body: { weekStart, reason },
       }),
       transformResponse: (response: ITimesheetApiResponse<ITimesheet>) => response.data,
       invalidatesTags: ['Timesheet'],
