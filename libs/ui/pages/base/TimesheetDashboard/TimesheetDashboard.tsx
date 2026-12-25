@@ -27,7 +27,12 @@ import {
 } from './data/timesheetDashboard.data';
 import dayjs from 'dayjs';
 import CreateLeaveModal from './CreateLeaveModal';
-import { apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
+import {
+  addDaysIso,
+  apiWeekForDate,
+  bandFridayFromBandStart,
+  toIsoDate,
+} from '../Timesheet/timesheetWeeks';
 import {
   useGetLeaveBalanceQuery,
   useGetLeaveRequestsQuery,
@@ -171,9 +176,11 @@ const TimesheetDashboard = () => {
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  const dayDate = new Date(weekStart);
-                  dayDate.setDate(dayDate.getDate() + di);
-                  const key = iso(dayDate);
+                  /* UTC-safe day math: `new Date(weekStart)` is UTC midnight, so
+                     any local-time arithmetic (setDate/getDate) would shift the
+                     day by the timezone offset and stamp the hours on the wrong
+                     date. addDaysIso keeps the calendar date exact. */
+                  const key = addDaysIso(weekStart, di);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }
@@ -409,9 +416,11 @@ const TimesheetDashboard = () => {
     const fullDay = FULL_DAY_STATUSES[status];
     const bgClass = isToday(d) ? classes.todayBg : '';
     const dayTimes = getDayTimes(d);
-    /* Days the user can act on: in-month AND not already on leave. Those are
-       the only ones that get the "click and Apply for leave" tooltip + click. */
-    const canApplyLeave = !isOutside && !onLeave;
+    /* Days the user can act on: in-month AND not already on leave AND not
+       already carrying timesheet hours. A day with 8h of work logged is not
+       available for leave. */
+    const hasTimesheetHours = dayTimes.length > 0;
+    const canApplyLeave = !isOutside && !onLeave && !hasTimesheetHours;
 
     const cellContent = (
       <MuiBox
@@ -435,7 +444,7 @@ const TimesheetDashboard = () => {
           {d.day}
         </Typography>
 
-        {dayTimes.length > 0 && !isOutside && (
+        {dayTimes.length > 0 && (
           <MuiBox className={classes.dayTimes}>
             {dayTimes.map((t, i) => (
               <Typography key={i} className={classes.dayTime}>

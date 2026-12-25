@@ -20,7 +20,12 @@ import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
 /* The dashboard owns the timesheet status data and the month builders, so
    this page reuses them rather than keeping a second copy in sync. */
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
-import { apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
+import {
+  addDaysIso,
+  apiWeekForDate,
+  bandFridayFromBandStart,
+  toIsoDate,
+} from '../Timesheet/timesheetWeeks';
 import { useStyles } from './styles';
 import { SearchField } from '../Configuration/shared/SearchField';
 import {
@@ -63,6 +68,15 @@ const TimesheetCalendar = () => {
   const [dayHours, setDayHours] = useState<Record<string, string[]>>({});
   const [dayStatuses, setDayStatuses] = useState<Record<string, DayStatus>>({});
   const [fetchCount, setFetchCount] = useState(0);
+  /* Refetch trigger — incremented on window focus so returning from the
+     submit page refreshes the calendar with the latest timesheet status. */
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const onFocus = () => setRefreshTick((t) => t + 1);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
 
   /* Fetch every API (Monday-anchored) week that touches the visible months,
      then drop the per-day hours/statuses into the maps above. Same coverage
@@ -129,9 +143,11 @@ const TimesheetCalendar = () => {
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  const dayDate = new Date(weekStart);
-                  dayDate.setDate(dayDate.getDate() + di);
-                  const key = iso(dayDate);
+                  /* UTC-safe day math: `new Date(weekStart)` is UTC midnight, so
+                     any local-time arithmetic (setDate/getDate) would shift the
+                     day by the timezone offset and stamp the hours on the wrong
+                     date. addDaysIso keeps the calendar date exact. */
+                  const key = addDaysIso(weekStart, di);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }
@@ -163,7 +179,7 @@ const TimesheetCalendar = () => {
     return () => {
       // no cleanup needed — RTK Query handles dedup
     };
-  }, [view, year, focus.year, focus.monthIndex, triggerGetTimesheet]);
+  }, [view, year, focus.year, focus.monthIndex, refreshTick, triggerGetTimesheet]);
 
   /* Resolve a day's hours/status, preferring the API over the static mock.
      Both callers carry a `status` (the mock) as the fallback. */
@@ -331,7 +347,7 @@ const TimesheetCalendar = () => {
           {d.day}
         </Typography>
 
-        {times.length > 0 && !isOutside && (
+        {times.length > 0 && (
           <MuiBox className={classes.dgDayTimes}>
             {times.map((t, i) => (
               <Typography key={i} className={classes.dgDayTime}>
