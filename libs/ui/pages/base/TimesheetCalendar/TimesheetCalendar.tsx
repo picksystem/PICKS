@@ -19,10 +19,17 @@ import AddIcon from '@mui/icons-material/Add';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined';
 import VisibilityIcon from '@mui/icons-material/Visibility';
-import { useNotification, useAppNavigation, useAppRole } from '@serviceops/hooks';
+import CancelIcon from '@mui/icons-material/Cancel';
+import { useNotification, useAppNavigation, useAppRole, useFieldError } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
-import { useLazyGetTimesheetQuery, useGetLeaveBalanceQuery, useGetLeaveRequestsQuery } from '@serviceops/services';
-import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
+import { useLazyGetTimesheetQuery, useGetLeaveBalanceQuery, useGetLeaveRequestsQuery, useCancelLeaveRequestMutation } from '@serviceops/services';
+import type { ITimesheetDayKey, ITimesheetLine, ILeaveRequest } from '@serviceops/interfaces';
+import { ConfigFormDialog } from '@serviceops/configdialogs';
+import {
+  parseRichText,
+  serializeRichText,
+  RichTextEditor,
+} from '../Configuration/shared/RichTextEditor';
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
 import CreateLeaveModal from '../TimesheetDashboard/CreateLeaveModal';
 import { addDaysIso, apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
@@ -47,6 +54,7 @@ import dayjs from 'dayjs';
 const TimesheetCalendar = () => {
   const { classes, cx } = useStyles();
   const notify = useNotification();
+  const reqError = useFieldError();
   const { navigateToPath } = useAppNavigation();
   const { BasePath, UserPath } = constants;
   const appRole = useAppRole();
@@ -160,8 +168,15 @@ const TimesheetCalendar = () => {
   /* ── Apply Leave modal state ── */
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
+  /* ── Cancel time-off dialog state ── */
+  const [cancelLeaveOpen, setCancelLeaveOpen] = useState(false);
+  const [cancelLeaveId, setCancelLeaveId] = useState<string | null>(null);
+  const [cancelLeaveReason, setCancelLeaveReason] = useState('');
+  const [cancelLeaveTouched, setCancelLeaveTouched] = useState(false);
+  const [isCancellingLeave, setIsCancellingLeave] = useState(false);
   const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
+  const [cancelLeaveRequest, { isLoading: cancellingLeave }] = useCancelLeaveRequestMutation();
 
   const leaveAppliedDates = useMemo(() => {
     const set = new Set<string>();
@@ -177,9 +192,15 @@ const TimesheetCalendar = () => {
     return set;
   }, [leaveRequests]);
 
-  const hasLeaveApplied = (d: TimesheetDay): boolean => {
+  const getLeaveRequestForDate = (d: TimesheetDay): ILeaveRequest | undefined => {
     const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
-    return leaveAppliedDates.has(key);
+    if (!leaveAppliedDates.has(key)) return undefined;
+    return leaveRequests.find(
+      (r) =>
+        (r.status === 'submitted' || r.status === 'approved') &&
+        key >= r.startDate &&
+        (r.endDate ? key <= r.endDate : key === r.startDate),
+    );
   };
 
   const handleLeaveModalClose = () => {
@@ -192,6 +213,31 @@ const TimesheetCalendar = () => {
     setSelectedLeaveDate('');
     notify.success('Time-Off request submitted successfully');
     setRefreshTick((t) => t + 1);
+  };
+
+  const handleCancelLeave = () => {
+    setCancelLeaveTouched(true);
+    if (!cancelLeaveReason.trim()) return;
+    if (!cancelLeaveId) return;
+    setIsCancellingLeave(true);
+    cancelLeaveRequest({ id: cancelLeaveId, reason: cancelLeaveReason.trim() })
+      .unwrap()
+      .then(() => {
+        setCancelLeaveOpen(false);
+        setCancelLeaveId(null);
+        setCancelLeaveReason('');
+        setRefreshTick((t) => t + 1);
+        notify.success('Time-Off request cancelled');
+      })
+      .catch(() => notify.error('Could not cancel the time-off request'))
+      .finally(() => setIsCancellingLeave(false));
+  };
+
+  const openCancelLeave = (requestId: string) => {
+    setCancelLeaveId(requestId);
+    setCancelLeaveReason('');
+    setCancelLeaveTouched(false);
+    setCancelLeaveOpen(true);
   };
 
   const openLeaveModal = (d: TimesheetDay) => {
@@ -250,6 +296,11 @@ const TimesheetCalendar = () => {
   const handleApplyTimeOff = () => {
     closeDayMenu();
     navigateToPath(`${BasePath.LEAVE}`);
+  };
+
+  const handleOpenCancelLeaveFromMenu = (request: ILeaveRequest) => {
+    closeDayMenu();
+    openCancelLeave(request.id);
   };
 
   const handleOnBehalfOf = () => {
@@ -374,7 +425,7 @@ const TimesheetCalendar = () => {
   const renderDayCell = (d: TimesheetDay, idx: number, week?: TimesheetDay[]) => {
     const isOutside = !d.inMonth;
     const status = getDayStatus(d);
-    const onLeave = !isOutside && hasLeaveApplied(d);
+    const onLeave = !isOutside && !!getLeaveRequestForDate(d);
     const dayTimes = getDayTimes(d);
     const hasTimesheetHours = dayTimes.length > 0;
     const canApplyLeave = !isOutside && !onLeave && !hasTimesheetHours;
@@ -766,6 +817,48 @@ const TimesheetCalendar = () => {
         initialEndDate={selectedLeaveDate}
       />
 
+      {/* ── Cancel time-off dialog (ConfigFormDialog + RichTextEditor) ── */}
+      <ConfigFormDialog
+        open={cancelLeaveOpen}
+        onClose={() => !isCancellingLeave && setCancelLeaveOpen(false)}
+        onSubmit={handleCancelLeave}
+        isEdit={false}
+        icon={<CancelIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#dc2626'
+        title='Time-Off'
+        newTitle='Cancel Time-Off'
+        subtitle='Provide a reason for cancelling this time-off request'
+        submitLabel='Cancel Time-Off'
+        submitColor='#dc2626'
+        maxWidth='sm'
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <Box onBlur={() => setCancelLeaveTouched(true)} sx={{ borderRadius: 1 }}>
+            <RichTextEditor
+              value={{ segments: parseRichText(cancelLeaveReason).segments }}
+              onChange={(value) => setCancelLeaveReason(serializeRichText(value.segments))}
+              showFooterActions={false}
+              title='Cancellation Reason'
+              required
+              error={Boolean(reqError(cancelLeaveTouched, cancelLeaveReason.trim() ? undefined : 'required'))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(cancelLeaveTouched, cancelLeaveReason.trim() ? undefined : 'required')
+                  ? '#d32f2f'
+                  : 'text.secondary',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+              }}
+            >
+              {reqError(cancelLeaveTouched, cancelLeaveReason.trim() ? undefined : 'required') || 'Please provide a reason for cancelling this time-off request'}
+            </Typography>
+          </Box>
+        </Box>
+      </ConfigFormDialog>
+
       {/* ── Day edit/view popup ── */}
       <Menu
         anchorEl={menu.anchorEl}
@@ -786,6 +879,21 @@ const TimesheetCalendar = () => {
         <MenuItem onClick={() => menu.week && handleAddWeekEntry(menu.week)} className={classes.dayMenuItem}>
           Copy from favourites
         </MenuItem>
+        {(() => {
+          const clickedDay =
+            menu.week && menu.week.length > 0
+              ? menu.week.find((d) => d.day === menu.day) || menu.week[0]
+              : undefined;
+          const leaveReq = clickedDay ? getLeaveRequestForDate(clickedDay) : undefined;
+          return leaveReq && (leaveReq.status === 'submitted' || leaveReq.status === 'approved') ? (
+            <MenuItem
+              onClick={() => handleOpenCancelLeaveFromMenu(leaveReq)}
+              className={classes.dayMenuItem}
+            >
+              Cancel Time-Off
+            </MenuItem>
+          ) : null;
+        })()}
         <MenuItem onClick={handleApplyTimeOff} className={classes.dayMenuItem}>
           Apply Time Off
         </MenuItem>

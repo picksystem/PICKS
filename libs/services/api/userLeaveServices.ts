@@ -40,11 +40,12 @@ export const leaveApi = baseApi.injectEndpoints({
       invalidatesTags: ['Leave'],
     }),
 
-    /** POST /api/user/leave/requests/:id/cancel — cancel a submitted request */
-    cancelLeaveRequest: builder.mutation<ILeaveRequest, { id: string }>({
-      query: ({ id }) => ({
+    /** POST /api/user/leave/requests/:id/cancel — cancel a submitted request with an optional reason */
+    cancelLeaveRequest: builder.mutation<ILeaveRequest, { id: string; reason?: string }>({
+      query: ({ id, reason }) => ({
         url: `/api/user/leave/requests/${id}/cancel`,
         method: 'POST',
+        body: reason !== undefined ? { reason } : undefined,
       }),
       transformResponse: (response: ILeaveApiResponse<ILeaveRequest>) => response.data,
       invalidatesTags: ['Leave'],

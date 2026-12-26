@@ -10,10 +10,6 @@ import {
 } from '../../../components';
 import {
   Stack,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   MenuItem,
   FormControl,
   InputLabel,
@@ -30,7 +26,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import InfoIcon from '@mui/icons-material/Info';
 import EditIcon from '@mui/icons-material/Edit';
 import { GenericPanel, type TableConfig } from '@serviceops/genericpanel';
-import { useAuth, useNotification, useAppNavigation } from '@serviceops/hooks';
+import { useAuth, useNotification, useAppNavigation, useFieldError } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
 import {
   useGetLeaveBalanceQuery,
@@ -40,6 +36,11 @@ import {
 } from '@serviceops/services';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
+import {
+  parseRichText,
+  serializeRichText,
+  RichTextEditor,
+} from '../Configuration/shared/RichTextEditor';
 import {
   ILeaveBalance,
   ILeaveRequest,
@@ -206,10 +207,13 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const { user } = useAuth();
 
   const [createOpen, setCreateOpen] = useState(false);
+  const reqError = useFieldError();
   /* Row awaiting the "Cancel time-off" confirmation (null when closed). */
   const [cancelTarget, setCancelTarget] = useState<ILeaveRequest | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
   /* Row awaiting the "Edit time-off" confirmation → then the edit form. */
   const [editConfirmTarget, setEditConfirmTarget] = useState<ILeaveRequest | null>(null);
+  const [editRemarks, setEditRemarks] = useState('');
   const [editTarget, setEditTarget] = useState<ILeaveRequest | null>(null);
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
@@ -217,14 +221,26 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const [cancelRequest, { isLoading: cancelling }] = useCancelLeaveRequestMutation();
   const [editRequest, { isLoading: editing }] = useUpdateLeaveRequestMutation();
 
-  /* ── Cancel time-off: confirm, then POST /requests/:id/cancel ── */
+  /* ── Cancel time-off: validate reason on submit, then POST /requests/:id/cancel ── */
+  const validateCancelRequired = () => {
+    const errs: Record<string, string> = {};
+    if (!cancelReason.trim()) errs.cancelReason = 'required';
+    return errs;
+  };
+
+  const [cancelTouched, setCancelTouched] = useState(false);
+
   const confirmCancel = () => {
+    setCancelTouched(true);
+    const errs = validateCancelRequired();
+    if (Object.keys(errs).length > 0) return;
     if (!cancelTarget) return;
     const { id } = cancelTarget;
-    cancelRequest({ id })
+    cancelRequest({ id, reason: cancelReason.trim() })
       .unwrap()
       .then(() => {
         setCancelTarget(null);
+        setCancelReason('');
         refetchRequests();
         refetchBalance();
         notify.success('Leave request cancelled');
@@ -232,10 +248,23 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
       .catch(() => notify.error('The leave request could not be cancelled'));
   };
 
-  /* ── Edit time-off: confirm (resubmission warning), then open the form ── */
-  const openEditForm = (request: ILeaveRequest) => {
+  /* ── Edit time-off: validate remark on submit, then open the edit form ── */
+  const validateEditRequired = () => {
+    const errs: Record<string, string> = {};
+    if (!editRemarks.trim()) errs.editRemarks = 'required';
+    return errs;
+  };
+
+  const [editTouched, setEditTouched] = useState(false);
+
+  const openEditForm = () => {
+    setEditTouched(true);
+    const errs = validateEditRequired();
+    if (Object.keys(errs).length > 0) return;
     setEditConfirmTarget(null);
-    setEditTarget(request);
+    if (editConfirmTarget) {
+      setEditTarget(editConfirmTarget);
+    }
   };
 
   const handleEditSave = (draft: IUpdateLeaveRequestInput) => {
@@ -244,6 +273,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
       .unwrap()
       .then(() => {
         setEditTarget(null);
+        setEditRemarks('');
         refetchRequests();
         refetchBalance();
         notify.success('Leave request updated and resubmitted for approval');
@@ -726,60 +756,101 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
         leaveTypes={leaveTypes}
       />
 
-      {/* "Cancel time-off" confirmation */}
-      <Dialog
+      {/* "Cancel time-off" confirmation with reason */}
+      <ConfigFormDialog
         open={Boolean(cancelTarget)}
-        onClose={() => setCancelTarget(null)}
-        maxWidth='xs'
-        fullWidth
+        onClose={() => {
+          setCancelTarget(null);
+          setCancelTouched(false);
+        }}
+        onSubmit={confirmCancel}
+        isEdit={false}
+        icon={<CancelIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#dc2626'
+        title='Time-Off'
+        newTitle='Cancel Time-Off'
+        subtitle='Provide a reason for cancelling this time-off request'
+        submitLabel='Submit'
+        submitColor='#dc2626'
+        maxWidth='sm'
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>Cancel time-off</DialogTitle>
-        <DialogContent>
-          <Typography variant='body2' color='text.secondary'>
-            You are about to cancel the time-off, do you want to proceed?
-          </Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
           {cancelTarget && (
-            <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mt: 1 }}>
+            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
               {cancelTarget.period} — {cancelTarget.leaveType}
             </Typography>
           )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCancelTarget(null)} variant='outlined'>
-            Dismiss
-          </Button>
-          <Button color='error' onClick={confirmCancel} disabled={cancelling} variant='contained'>
-            {cancelling ? 'Cancelling…' : 'Cancel time-off'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+          <Box onBlur={() => setCancelTouched(true)} sx={{ borderRadius: 1 }}>
+            <RichTextEditor
+              value={{ segments: parseRichText(cancelReason).segments }}
+              onChange={(value) => setCancelReason(serializeRichText(value.segments))}
+              showFooterActions={false}
+              title='Cancellation Reason'
+              required
+              error={Boolean(reqError(cancelTouched, validateCancelRequired().cancelReason))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(cancelTouched, validateCancelRequired().cancelReason)
+                  ? '#d32f2f'
+                  : 'text.secondary',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+              }}
+            >
+              {reqError(cancelTouched, validateCancelRequired().cancelReason) || 'Please provide a reason for cancelling this time-off request'}
+            </Typography>
+          </Box>
+        </Box>
+      </ConfigFormDialog>
 
-      {/* "Edit time-off" resubmission-confirmation */}
-      <Dialog
+      {/* "Edit time-off" confirmation with edit comment */}
+      <ConfigFormDialog
         open={Boolean(editConfirmTarget)}
         onClose={() => setEditConfirmTarget(null)}
-        maxWidth='xs'
-        fullWidth
+        onSubmit={openEditForm}
+        isEdit={false}
+        icon={<EditIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#2d5ebb'
+        title='Time-Off'
+        newTitle='Edit Time-Off'
+        subtitle='Add a comment for editing this time-off request'
+        submitLabel='Submit'
+        maxWidth='sm'
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>Edit time-off</DialogTitle>
-        <DialogContent>
-          <Typography variant='body2' color='text.secondary'>
-            You are about to edit the time-off request, once edited, you have to submit the request
-            for the approval process. Do you want to proceed?
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditConfirmTarget(null)} variant='outlined'>
-            Dismiss
-          </Button>
-          <Button
-            onClick={() => editConfirmTarget && openEditForm(editConfirmTarget)}
-            variant='contained'
-          >
-            Continue
-          </Button>
-        </DialogActions>
-      </Dialog>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          {editConfirmTarget && (
+            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+              {editConfirmTarget.period} — {editConfirmTarget.leaveType}
+            </Typography>
+          )}
+          <Box onBlur={() => setEditTouched(true)} sx={{ borderRadius: 1 }}>
+            <RichTextEditor
+              value={{ segments: parseRichText(editRemarks).segments }}
+              onChange={(value) => setEditRemarks(serializeRichText(value.segments))}
+              showFooterActions={false}
+              title='Edit Comment'
+              required
+              error={Boolean(reqError(editTouched, editRemarks.trim() ? undefined : 'required'))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(editTouched, editRemarks.trim() ? undefined : 'required')
+                  ? '#d32f2f'
+                  : 'text.secondary',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+              }}
+            >
+              {reqError(editTouched, editRemarks.trim() ? undefined : 'required') || 'Add a comment for editing this time-off request. This will be sent for approval.'}
+            </Typography>
+          </Box>
+        </Box>
+      </ConfigFormDialog>
 
       {/* "Edit time-off" form (opened after the confirmation above) */}
       {editTarget && (
