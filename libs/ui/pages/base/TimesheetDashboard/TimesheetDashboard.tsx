@@ -239,7 +239,7 @@ const TimesheetDashboard = () => {
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
   const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
-  const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
+  const { data: leaveRequests = [], refetch: refetchLeaveRequests } = useGetLeaveRequestsQuery();
 
   /* The set of "YYYY-MM-DD" dates that already carry a submitted or approved
      leave request. Days in this set must not offer "Apply for leave" again
@@ -275,6 +275,9 @@ const TimesheetDashboard = () => {
     setLeaveModalOpen(false);
     setSelectedLeaveDate('');
     notify.success('Time-Off request submitted successfully');
+    /* Refetch leave requests so the calendar picks up the new PTO entry
+       immediately — the leave cache invalidation may not have fired yet. */
+    refetchLeaveRequests();
     setRefreshTick((t) => t + 1);
   };
 
@@ -391,7 +394,12 @@ const TimesheetDashboard = () => {
 
   const getDayStatus = (d: TimesheetDay): DayStatus => {
     const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
-    return dayStatuses[key] || d.status;
+    /* PTO leave takes priority over the mock 'none' status, but timesheet
+       hours (from the API) override PTO — a day with work logged isn't on
+       leave even if a request exists for the same date. */
+    const tsStatus = dayStatuses[key] || d.status;
+    if (tsStatus !== 'none' && tsStatus !== 'rejected') return tsStatus;
+    return leaveAppliedDates.has(key) ? 'pto' : tsStatus;
   };
 
   /* Open the Apply Leave dialog with the given day's date pre-filled. */
@@ -770,7 +778,8 @@ const TimesheetDashboard = () => {
               });
 
             const combined = [...personalLeaves]
-              .filter((item) => dayjs(item.dateStr).isSame(today, 'day') || dayjs(item.dateStr).isAfter(today))
+              /* Show all submitted/approved leave requests — past, present, and
+                 future — so every approved PTO is visible in the list. */
               .sort((a, b) => a.dateStr.localeCompare(b.dateStr) || a.title.localeCompare(b.title));
 
             if (combined.length === 0) {

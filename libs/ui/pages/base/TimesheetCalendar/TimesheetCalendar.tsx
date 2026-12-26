@@ -171,7 +171,7 @@ const TimesheetCalendar = () => {
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
   const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
-  const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
+  const { data: leaveRequests = [], refetch: refetchLeaveRequests } = useGetLeaveRequestsQuery();
 
   const leaveAppliedDates = useMemo(() => {
     const set = new Set<string>();
@@ -202,6 +202,9 @@ const TimesheetCalendar = () => {
     setSelectedLeaveDate('');
     notify.success('Time-Off request submitted successfully');
     setRefreshTick((t) => t + 1);
+    /* Refetch leave requests so getDayStatus picks up the new PTO entry
+       immediately on the calendar grid. */
+    refetchLeaveRequests();
   };
 
   const openLeaveModal = (d: TimesheetDay) => {
@@ -297,7 +300,12 @@ const TimesheetCalendar = () => {
 
   const getDayStatus = (d: TimesheetDay): DayStatus => {
     const key = `${d.year}-${String(d.monthIndex + 1).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
-    return dayStatuses[key] || d.status;
+    /* PTO leave takes priority over the mock 'none' status, but timesheet
+       hours (from the API) override PTO — a day with work logged isn't on
+       leave even if a request exists for the same date. */
+    const tsStatus = dayStatuses[key] || d.status;
+    if (tsStatus !== 'none' && tsStatus !== 'rejected') return tsStatus;
+    return leaveAppliedDates.has(key) ? 'pto' : tsStatus;
   };
 
   /* ── Period stepping ── */
