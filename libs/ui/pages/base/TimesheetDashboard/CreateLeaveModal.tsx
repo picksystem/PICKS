@@ -599,17 +599,13 @@ const CreateLeaveModal = ({
             <Typography
               variant='caption'
               sx={{
-                color: reqError(dateTouched, startDate ? undefined : 'required')
-                  ? '#d32f2f'
-                  : 'transparent',
+                color: '#d32f2f',
                 fontSize: '0.7rem',
-                mt: 0.5,
-                display: 'block',
-                lineHeight: 1,
-                height: 16,
+                mt: reqError(dateTouched, startDate ? undefined : 'required') ? 0.5 : 0,
+                display: reqError(dateTouched, startDate ? undefined : 'required') ? 'block' : 'none',
               }}
             >
-              {reqError(dateTouched, startDate ? undefined : 'required') || '\u00A0'}
+              {reqError(dateTouched, startDate ? undefined : 'required')}
             </Typography>
           </Box>
         </Box>

@@ -14,6 +14,7 @@ import {
   FormControl,
   InputLabel,
   Select,
+  alpha,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
@@ -25,6 +26,7 @@ import CancelIcon from '@mui/icons-material/Cancel';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import InfoIcon from '@mui/icons-material/Info';
 import EditIcon from '@mui/icons-material/Edit';
+import ClearIcon from '@mui/icons-material/Clear';
 import { GenericPanel, type TableConfig } from '@serviceops/genericpanel';
 import { useAuth, useNotification, useAppNavigation, useFieldError } from '@serviceops/hooks';
 import { constants } from '@serviceops/utils';
@@ -215,6 +217,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const [editConfirmTarget, setEditConfirmTarget] = useState<ILeaveRequest | null>(null);
   const [editRemarks, setEditRemarks] = useState('');
   const [editTarget, setEditTarget] = useState<ILeaveRequest | null>(null);
+  const [historySelectedId, setHistorySelectedId] = useState<string | null>(null);
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [], refetch: refetchRequests } = useGetLeaveRequestsQuery();
@@ -365,7 +368,7 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
     { id: 'employee', label: 'Employee', minWidth: 220 },
     { id: 'date', label: 'Date', minWidth: 180 },
     { id: 'project', label: 'Project', minWidth: 200 },
-    { id: 'reason', label: 'Reason', minWidth: 160 },
+    { id: 'reason', label: 'Reason', minWidth: 100 },
     { id: 'days', label: 'Days', minWidth: 60, align: 'center' },
     {
       id: 'status',
@@ -376,32 +379,11 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
       format: (_v, row) => <StatusPill status={(row as unknown as LeaveRow).status} />,
     },
     {
-      /* "Remarks" (info icon that surfaces the row's note) — keyed by
-         `remarks` so it never collides with the plain `reason` column. */
       id: 'remarks',
       label: 'Remarks',
-      minWidth: 120,
+      minWidth: 100,
       sortable: false,
       filterable: false,
-      format: (_v, row) => {
-        const leaveRow = row as unknown as LeaveRow;
-        return (
-          <Tooltip
-            title={leaveRow.remarks === '—' ? 'No remark' : leaveRow.remarks}
-            placement='top'
-          >
-            <IconButton
-              size='small'
-              onClick={() =>
-                notify.info(leaveRow.remarks === '—' ? 'No remark recorded' : leaveRow.remarks)
-              }
-              sx={{ color: '#64748b' }}
-            >
-              <InfoIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-          </Tooltip>
-        );
-      },
     },
   ];
 
@@ -448,6 +430,20 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
             Cancel time-off
           </Button>
         )}
+        <Button
+          variant='outlined'
+          size='small'
+          startIcon={<ClearIcon />}
+          onClick={() => setHistorySelectedId(null)}
+          sx={{
+            textTransform: 'none',
+            borderColor: '#2d5ebb',
+            color: '#2d5ebb',
+            '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
+          }}
+        >
+          Clear
+        </Button>
       </Stack>
     );
   };
@@ -683,6 +679,8 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
           enableEditButton={false}
           enableDeleteButton={false}
           enableSuccessMessage={false}
+          selectedRowId={historySelectedId}
+          onRowSelect={setHistorySelectedId}
           toolbarExtra={
             <Button
               size='small'
