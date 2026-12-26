@@ -1,4 +1,4 @@
-export type TimesheetStatus = 'open' | 'pending' | 'approved' | 'submitted';
+export type TimesheetStatus = 'open' | 'draft' | 'pending' | 'approved' | 'rejected' | 'submitted';
 
 export interface DayEntry {
   key: string;

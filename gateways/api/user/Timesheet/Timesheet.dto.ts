@@ -193,7 +193,7 @@ export type UpdateTimesheetLineDto = yup.InferType<typeof UpdateTimesheetLineSch
 
 export const SaveTimesheetSchema = yup.object({
   weekStart: WEEK_START_SCHEMA.required(),
-  status: yup.string().oneOf(['open', 'pending', 'submitted', 'approved', 'rejected']).required(),
+  status: yup.string().oneOf(['open', 'draft', 'pending', 'submitted', 'approved', 'rejected']).required(),
   externalNote: yup.string().max(50_000).nullable(),
   internalNote: yup.string().max(50_000).nullable(),
   lines: yup.array(CreateTimesheetLineSchema).min(0).required('Lines are required'),

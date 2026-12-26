@@ -405,7 +405,7 @@ const toLocalLine = (line: ITimesheetLine): TimesheetLine => ({
     sat: line.dayValues.saturday,
     sun: line.dayValues.sunday,
   },
-  status: 'open',
+  status: line.status,
   liked: line.liked,
   favourited: line.favourited,
   attachments: line.attachments ?? undefined,
@@ -2376,7 +2376,7 @@ const Timesheet = () => {
     }
     const payload: ISaveTimesheetInput = {
       weekStart,
-      status: 'open' as ITimesheetStatus,
+      status: 'draft' as ITimesheetStatus,
       externalNote: weekExternalNote || null,
       internalNote: weekInternalNote || null,
       lines: filled.map(toSaveLine),

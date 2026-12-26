@@ -3,9 +3,9 @@ import { CSSObject } from 'tss-react';
 
 export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   container: {
-    padding: theme.spacing(3),
-    [theme.breakpoints.down('sm')]: { padding: theme.spacing(1.5) },
-    [theme.breakpoints.between('sm', 'md')]: { padding: theme.spacing(2) },
+    padding: 0,
+    [theme.breakpoints.down('sm')]: { padding: 0 },
+    [theme.breakpoints.between('sm', 'md')]: { padding: 0 },
   },
 
   pageHeader: {

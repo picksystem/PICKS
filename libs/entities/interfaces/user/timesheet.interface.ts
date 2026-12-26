@@ -31,6 +31,7 @@ export interface ITimesheetLine {
   favourited: boolean;
   liked: boolean;
   attachments: string[] | null;
+  status: ITimesheetStatus;
   /** Per-day external notes: dayKey ("monday"…"sunday") → note. */
   dayExternalNotes: Partial<Record<ITimesheetDayKey, string>> | null;
   /** Per-day internal notes: dayKey ("monday"…"sunday") → note. */
