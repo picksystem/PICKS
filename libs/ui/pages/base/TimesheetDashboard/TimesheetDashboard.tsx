@@ -183,11 +183,13 @@ const TimesheetDashboard = () => {
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  /* UTC-safe day math: `new Date(weekStart)` is UTC midnight, so
-                     any local-time arithmetic (setDate/getDate) would shift the
-                     day by the timezone offset and stamp the hours on the wrong
-                     date. addDaysIso keeps the calendar date exact. */
-                  const key = addDaysIso(weekStart, di);
+                  /* The API stores dayValues as monday…sunday against the
+                     Mon-based weekStart. For Mon–Fri (di 0–4) the dates are
+                     offset directly from weekStart. Saturday and Sunday in
+                     the response are the band's weekend — two and one days
+                     *before* the Monday — so use negative offsets. */
+                  const dayOffset = di <= 4 ? di : di - 7;
+                  const key = addDaysIso(weekStart, dayOffset);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }
