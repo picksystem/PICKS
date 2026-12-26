@@ -9,6 +9,7 @@ import {
   type Column,
 } from '../../../components';
 import {
+  Checkbox,
   Stack,
   MenuItem,
   FormControl,
@@ -218,6 +219,12 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const [editRemarks, setEditRemarks] = useState('');
   const [editTarget, setEditTarget] = useState<ILeaveRequest | null>(null);
   const [historySelectedId, setHistorySelectedId] = useState<string | null>(null);
+  /* Multi-select for the approval request table: controlled Set of checked row ids. */
+  const [selectedRequestIds, setSelectedRequestIds] = useState<Set<string>>(new Set());
+  /* Drive the panel's selected-row toolbar: true when at least one checkbox is checked. */
+  const requestSelectedId = selectedRequestIds.size > 0
+    ? [...selectedRequestIds][0]
+    : null;
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [], refetch: refetchRequests } = useGetLeaveRequestsQuery();
@@ -449,6 +456,36 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   };
 
   const requestColumns: Column<PanelRow>[] = [
+    {
+      id: 'checkbox',
+      label: '',
+      minWidth: 50,
+      sortable: false,
+      filterable: false,
+      format: (_v, row) => {
+        const id = String(row.id ?? '');
+        const checked = selectedRequestIds.has(id);
+        return (
+          <Checkbox
+            size='small'
+            checked={checked}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => {
+              e.stopPropagation();
+              setSelectedRequestIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(id)) {
+                  next.delete(id);
+                } else {
+                  next.add(id);
+                }
+                return next;
+              });
+            }}
+          />
+        );
+      },
+    },
     { id: 'employee', label: 'Employee', minWidth: 220 },
     { id: 'project', label: 'Project', minWidth: 200 },
     { id: 'leaveType', label: 'Leave Type', minWidth: 140 },
@@ -705,7 +742,6 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
           enableEditButton={false}
           enableDeleteButton={false}
           enableSuccessMessage={false}
-          selectable
           toolbarExtra={
             <Stack direction='row' spacing={1}>
               <Button
@@ -730,6 +766,74 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
               />
             </Stack>
           }
+          selectedToolbarExtra={() => {
+            const count = selectedRequestIds.size;
+            return (
+              <Stack direction='row' spacing={1}>
+                {count === 1 ? (
+                  <>
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<CheckCircleOutlineIcon />}
+                      sx={panelButtonSx}
+                      label='Approve'
+                      onClick={() => notify.info('Approvals are handled by your manager')}
+                    />
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<CancelIcon />}
+                      sx={{
+                        textTransform: 'none',
+                        bgcolor: '#d32f2f',
+                        '&:hover': { bgcolor: '#d32f2f' },
+                      }}
+                      label='Reject'
+                      onClick={() => notify.info('Rejections are handled by your manager')}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<CheckCircleOutlineIcon />}
+                      sx={panelButtonSx}
+                      label={`Approve All (${count})`}
+                      onClick={() => notify.info('Approvals are handled by your manager')}
+                    />
+                    <Button
+                      size='small'
+                      variant='contained'
+                      startIcon={<CancelIcon />}
+                      sx={{
+                        textTransform: 'none',
+                        bgcolor: '#d32f2f',
+                        '&:hover': { bgcolor: '#d32f2f' },
+                      }}
+                      label={`Reject All (${count})`}
+                      onClick={() => notify.info('Rejections are handled by your manager')}
+                    />
+                  </>
+                )}
+                <Button
+                  size='small'
+                  variant='outlined'
+                  startIcon={<ClearIcon />}
+                  onClick={() => setSelectedRequestIds(new Set())}
+                  sx={{
+                    textTransform: 'none',
+                    borderColor: '#2d5ebb',
+                    color: '#2d5ebb',
+                    '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
+                  }}
+                >
+                  Clear
+                </Button>
+              </Stack>
+            );
+          }}
         />
 
         <GenericPanel
