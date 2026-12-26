@@ -22,6 +22,7 @@ import { DatePickerField } from '../Configuration/shared/GenericPanel/components
 import { ConfigFormDialog } from '@serviceops/configdialogs';
 import { useGetLeaveBalanceQuery, useSubmitLeaveRequestMutation } from '@serviceops/services';
 import { ICreateLeaveRequestInput } from '@serviceops/interfaces';
+import { useFieldError } from '@serviceops/hooks';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import {
   RichTextEditor,
@@ -144,6 +145,7 @@ const CreateLeaveModal = ({
   initialStartDate,
   initialEndDate,
 }: CreateLeaveModalProps) => {
+  const reqError = useFieldError();
   const [leaveType, setLeaveType] = useState('');
   const [typeInput, setTypeInput] = useState('');
   const [typeOptionsOpen, setTypeOptionsOpen] = useState(false);
@@ -151,6 +153,10 @@ const CreateLeaveModal = ({
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
   const [submit, { isLoading }] = useSubmitLeaveRequestMutation();
+
+  const [leaveTouched, setLeaveTouched] = useState(false);
+  const [dateTouched, setDateTouched] = useState(false);
+  const [reasonTouched, setReasonTouched] = useState(false);
 
   /* The leave types come entirely from the API (the user's balance rows) —
      no hardcoded fallback list. */
@@ -214,10 +220,17 @@ const CreateLeaveModal = ({
 
   const handleClose = () => {
     reset();
+    setLeaveTouched(false);
+    setDateTouched(false);
+    setReasonTouched(false);
     onClose();
   };
 
   const handleSubmit = async () => {
+    setLeaveTouched(true);
+    setDateTouched(true);
+    setReasonTouched(true);
+    if (!selected || !startDate || !reason.trim()) return;
     const body: ICreateLeaveRequestInput = {
       leaveType: selected,
       startDate,
@@ -253,9 +266,7 @@ const CreateLeaveModal = ({
       newTitle='Create Time-Off'
       subtitle='Submit a leave request for approval'
       submitLabel='Submit'
-      /* A type must come from the API's balance rows — with no balance
-          data there is nothing valid to submit. */
-      submitDisabled={!startDate || !selected || isLoading}
+      submitDisabled={isLoading}
       maxWidth='sm'
     >
       {/* ── Leave balance: the selected type's terms + the before / entered
@@ -501,10 +512,15 @@ const CreateLeaveModal = ({
             setTypeOptionsOpen(true);
           }}
           onFocus={() => setTypeOptionsOpen(true)}
-          onBlur={() => setTimeout(() => setTypeOptionsOpen(false), 200)}
+          onBlur={() => {
+            setTimeout(() => setTypeOptionsOpen(false), 200);
+            setLeaveTouched(true);
+          }}
           fullWidth
           size='small'
           required
+          error={Boolean(reqError(leaveTouched, selected ? undefined : 'required'))}
+          helperText={reqError(leaveTouched, selected ? undefined : 'required')}
           slotProps={{
             input: {
               endAdornment: (
@@ -572,7 +588,30 @@ const CreateLeaveModal = ({
         }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <DatePickerField label='Start date' value={startDate} onChange={setStartDate} required />
+          <Box onBlur={() => setDateTouched(true)} sx={{ borderRadius: 1 }}>
+            <DatePickerField
+              label='Start date'
+              value={startDate}
+              onChange={setStartDate}
+              required
+              error={Boolean(reqError(dateTouched, startDate ? undefined : 'required'))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(dateTouched, startDate ? undefined : 'required')
+                  ? '#d32f2f'
+                  : 'transparent',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+                lineHeight: 1,
+                height: 16,
+              }}
+            >
+              {reqError(dateTouched, startDate ? undefined : 'required') || '\u00A0'}
+            </Typography>
+          </Box>
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <DatePickerField label='End date (optional)' value={endDate} onChange={setEndDate} />
@@ -580,13 +619,28 @@ const CreateLeaveModal = ({
       </Box>
 
       {/* Your wish / reason — the Configuration RichTextEditor */}
-      <Box sx={{ borderRadius: 1 }}>
+      <Box onBlur={() => setReasonTouched(true)} sx={{ borderRadius: 1 }}>
         <RichTextEditor
           value={{ segments: parseRichText(reason).segments }}
           onChange={(value) => setReason(serializeRichText(value.segments))}
           showFooterActions={false}
           title='Your wish / reason'
+          required
+          error={Boolean(reqError(reasonTouched, reason.trim() ? undefined : 'required'))}
         />
+        <Typography
+          variant='caption'
+          sx={{
+            color: reqError(reasonTouched, reason.trim() ? undefined : 'required')
+              ? '#d32f2f'
+              : 'text.secondary',
+            fontSize: '0.7rem',
+            mt: 0.5,
+            display: 'block',
+          }}
+        >
+          {reqError(reasonTouched, reason.trim() ? undefined : 'required') || 'Enter your reason for taking time-off'}
+        </Typography>
       </Box>
     </ConfigFormDialog>
   );
