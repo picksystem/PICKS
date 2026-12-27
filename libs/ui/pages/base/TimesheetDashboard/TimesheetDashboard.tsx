@@ -47,6 +47,11 @@ const LEAVE_STATUS_COLORS: Record<string, string> = {
   submitted: '#d97706',
 };
 
+/* Leave requests that count as "applied": pending approval ('submitted') or
+   already 'approved'. Cancelled and rejected requests are not leaves the user
+   is taking, so they are left out of the PTO list and day availability. */
+const APPLIED_LEAVE_STATUSES: ReadonlySet<string> = new Set(['submitted', 'approved']);
+
 /* Saturday-first column order (weekend leads, weekdays follow), matching the
    calendar reference: Sat, Sun, Mon, Tue, Wed, Thu, Fri. */
 const WEEKDAYS = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
@@ -245,7 +250,7 @@ const TimesheetDashboard = () => {
   const leaveAppliedDates = useMemo(() => {
     const set = new Set<string>();
     for (const req of leaveRequests) {
-      if (req.status !== 'submitted' && req.status !== 'approved') continue;
+      if (!APPLIED_LEAVE_STATUSES.has(req.status)) continue;
       /* Cover every calendar day from the request's start through its end.
          The dates are plain "YYYY-MM-DD" calendar strings, so parse with
          dayjs to iterate the calendar dates without UTC offset shifts. */
@@ -748,6 +753,7 @@ const TimesheetDashboard = () => {
             const today = dayjs().startOf('day');
 
             const personalLeaves = leaveRequests
+              .filter((r) => APPLIED_LEAVE_STATUSES.has(r.status))
               .flatMap((r) => {
                 const start = dayjs(r.startDate);
                 const end = r.endDate ? dayjs(r.endDate) : start;
