@@ -1,5 +1,5 @@
 # ============================================================================
-# SerivceOps (PICKS) — GitHub Actions CI/CD pipeline
+# SerivceOps — GitHub Actions CI/CD pipeline
 # ----------------------------------------------------------------------------
 # Backend-only pipeline. The frontend ships on Vercel via its Git integration
 # (auto-rebuild on push), so it is deliberately NOT part of this workflow.

@@ -361,7 +361,7 @@ are permitted.
 ### Sign-up & role request flow
 
 1. Sign up at `/signup`.
-2. Every account starts with the **User** role. If the requester picks
+2. Every account starts with the **User** role. If the requester ServiceOps
    Consultant or Admin, that choice is filed as a **role request** pending
    approval.
 3. An admin approves or rejects the request in **Role Requests**
