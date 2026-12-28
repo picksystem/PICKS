@@ -476,8 +476,8 @@ the types that have a balance row; the frontend renders the full canonical set
 ### Approvals
 
 The Timesheet Approval page is a manager review queue with pending and history
-tables, a searchable per-row action field, bulk approve/reject, and a read-only
-timesheet preview dialog.
+tables, a read-only Comment column showing the employee's submitted comment,
+bulk approve/reject, and a read-only timesheet preview dialog.
 
 ---
 

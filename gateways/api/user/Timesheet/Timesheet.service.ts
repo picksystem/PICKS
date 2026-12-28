@@ -2,12 +2,14 @@ import { BaseService } from '@serviceops/core/service';
 import { NotFoundException, BadRequestException } from '@serviceops/middleware';
 import { Timesheet, TimesheetLine } from '@prisma/client';
 import { TimesheetRepository } from './Timesheet.repository';
+import { TIMESHEET_START_WEEK, buildMissedEntries, weekStartOf } from './missedEntries';
 import {
   CreateTimesheetLineDto,
   GetTimesheetParamsDto,
   MissedEntryResponseDto,
   SaveTimesheetDto,
   TimesheetApprovalHistoryItemDto,
+  TimesheetDecisionResponseDto,
   TimesheetLineResponseDto,
   TimesheetLineStatus,
   TimesheetResponseDto,
@@ -28,15 +30,7 @@ const HOLIDAY_TASKS = new Set(['Fixed holidays']);
 const LEAVE_TASKS = new Set(['Vacation']);
 
 /** "YYYY-MM-DD" Monday (user's local date, UTC-normalised day parts) */
-export const currentWeekStart = (): string => {
-  const now = new Date();
-  const monday = new Date(now);
-  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
-  const y = monday.getFullYear();
-  const m = String(monday.getMonth() + 1).padStart(2, '0');
-  const d = String(monday.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-};
+export const currentWeekStart = (): string => weekStartOf(new Date());
 
 const periodLabel = (weekStart: string, weekEnd: string): string => {
   const fmt = (iso: string) => {
@@ -255,11 +249,107 @@ export class TimesheetService extends BaseService<
     await this.tsRepo.deleteLine(sheet.id, lineId);
   }
 
-  /** Approval History tab: the user's non-open sheets, newest first. */
+  /** Manager approves a submitted/pending sheet. Deciding is idempotent: a
+   *  sheet already in that state returns as-is, while any other state
+   *  (open, draft, or a different decision) is rejected. */
+  async approve(
+    userId: number,
+    sheetId: string,
+    decidedBy: string,
+  ): Promise<TimesheetDecisionResponseDto> {
+    const sheet = await this.decideSheet(userId, sheetId);
+    if (sheet.status === 'approved') {
+      return this.decisionResponse(sheet);
+    }
+    if (!['submitted', 'pending'].includes(sheet.status)) {
+      throw new BadRequestException(
+        `Only a submitted timesheet can be approved (this one is ${sheet.status})`,
+      );
+    }
+    const now = new Date();
+    const updated = await this.tsRepo.updateSheet(sheet.id, {
+      status: 'approved',
+      approvedAt: now,
+      approvedBy: decidedBy,
+      rejectedAt: null,
+      rejectedBy: null,
+      rejectionReason: null,
+    });
+    return this.decisionResponse({ ...updated, decidedBy, decidedAt: now });
+  }
+
+  /** Manager rejects a submitted/pending sheet; the reason is stored so the
+   *  owner can see it back on the sheet and resubmit. */
+  async reject(
+    userId: number,
+    sheetId: string,
+    reason: string,
+    decidedBy: string,
+  ): Promise<TimesheetDecisionResponseDto> {
+    const sheet = await this.decideSheet(userId, sheetId);
+    if (sheet.status === 'rejected') {
+      return this.decisionResponse(sheet);
+    }
+    if (!['submitted', 'pending'].includes(sheet.status)) {
+      throw new BadRequestException(
+        `Only a submitted timesheet can be rejected (this one is ${sheet.status})`,
+      );
+    }
+    const now = new Date();
+    const updated = await this.tsRepo.updateSheet(sheet.id, {
+      status: 'rejected',
+      rejectedAt: now,
+      rejectedBy: decidedBy,
+      rejectionReason: reason,
+      approvedAt: null,
+      approvedBy: null,
+    });
+    return this.decisionResponse({ ...updated, decidedBy, decidedAt: now });
+  }
+
+  /** Shared lookup for both decisions: the sheet must exist and belong to the
+   *  deciding user's approval queue (the page lists their own submitted
+   *  sheets; a foreign sheet id is a 404, not a 403). */
+  private async decideSheet(userId: number, sheetId: string): Promise<Timesheet> {
+    const sheet = await this.tsRepo.findSheetById(sheetId);
+    if (!sheet || sheet.userId !== userId) {
+      throw new NotFoundException('Timesheet not found');
+    }
+    return sheet;
+  }
+
+  private decisionResponse(
+    sheet: Timesheet & { decidedBy?: string; decidedAt?: Date },
+  ): TimesheetDecisionResponseDto {
+    const decidedAt = sheet.decidedAt ?? sheet.approvedAt ?? sheet.rejectedAt ?? new Date();
+    return {
+      id: sheet.id,
+      weekStart: sheet.weekStart,
+      status: sheet.status as TimesheetLineStatus,
+      decidedBy: sheet.decidedBy ?? sheet.approvedBy ?? sheet.rejectedBy ?? '—',
+      decidedAt: decidedAt.toISOString(),
+      rejectionReason: sheet.rejectionReason,
+    };
+  }
+
+  /** Approval queue: the user's non-open sheets, newest first. For the
+   *  manager-review table it also carries the owner's identity (the sheets
+   *  are keyed on the caller's user id; names resolve in one user fetch)
+   *  and the hours/notes/lines so the approvals page renders everything
+   *  from this single endpoint. */
   async approvalHistory(userId: number): Promise<TimesheetApprovalHistoryItemDto[]> {
-    const sheets = await this.tsRepo.findApprovalHistory(userId);
+    const [sheets, users] = await Promise.all([
+      this.tsRepo.findApprovalHistory(userId),
+      this.tsRepo.findUsers(),
+    ]);
+    /* This endpoint is self-scoped — every sheet belongs to `userId` — so
+       the owner's name + employee id are the same for the whole list. */
+    const ownerRow = users.find((u) => u.id === userId);
+    const ownerName = ownerRow?.name ?? '—';
+    const ownerEmpId = ownerRow?.employeeId ?? '—';
     return sheets.map((sheet) => ({
       id: sheet.id,
+      weekStart: sheet.weekStart,
       period: periodLabel(sheet.weekStart, this.weekEndOf(sheet.weekStart)),
       status: sheet.status as TimesheetLineStatus,
       submittedOn: sheet.submittedAt
@@ -275,103 +365,31 @@ export class TimesheetService extends BaseService<
         : '—',
       submittedBy: sheet.submittedBy ?? '—',
       approvedBy: sheet.approvedBy ?? '—',
+      ownerName,
+      ownerEmployeeId: ownerEmpId,
+      rejectedBy: sheet.rejectedBy,
+      rejectionReason: sheet.rejectionReason,
+      totalHours: sheet.totalHours,
+      billableHours: sheet.billableHours,
+      nonBillableHours: sheet.nonBillableHours,
+      externalNote: sheet.externalNote,
+      internalNote: sheet.internalNote,
+      lines: sheet.lines.map(toLineDto),
     }));
   }
 
-  /** Scan past weeks (up to `lookbackWeeks`) and return ranges of consecutive
-   *  weeks where the user has no timesheet or zero hours on working days.
-   *  Consecutive missed weeks are grouped into a single entry. */
-  async getMissedEntries(userId: number, lookbackWeeks = 12): Promise<MissedEntryResponseDto[]> {
-    const today = new Date();
-    // Sunday of the current week — weeks after this are "future" and skipped
-    const currentSunday = new Date(today);
-    currentSunday.setDate(today.getDate() - today.getDay());
-    const sundayStr = `${currentSunday.getFullYear()}-${String(currentSunday.getMonth() + 1).padStart(2, '0')}-${String(currentSunday.getDate()).padStart(2, '0')}`;
-
-    // Collect the past N week starts (Monday, going backwards from last week)
-    const weeks: string[] = [];
-    for (let i = 1; i <= lookbackWeeks; i++) {
-      const d = new Date(currentSunday);
-      d.setDate(d.getDate() - i * 7 - 6); // go back to the Monday of that week
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const dd = String(d.getDate()).padStart(2, '0');
-      weeks.push(`${y}-${m}-${dd}`);
-    }
-    weeks.reverse(); // oldest first
-
-    // Determine which weeks are "missed"
-    const missed: boolean[] = [];
-    for (const ws of weeks) {
-      const sheet = await this.tsRepo.findByUserAndWeek(userId, ws);
-      if (!sheet || sheet.lines.length === 0) {
-        missed.push(true);
-        continue;
-      }
-      // Check if there are any hours on Mon–Fri
-      const workingHours = sheet.lines.reduce(
-        (sum: number, line: TimesheetLine) =>
-          sum +
-          (line.monday ?? 0) +
-          (line.tuesday ?? 0) +
-          (line.wednesday ?? 0) +
-          (line.thursday ?? 0) +
-          (line.friday ?? 0),
-        0,
-      );
-      missed.push(workingHours === 0);
-    }
-
-    // Group consecutive missed weeks into ranges
-    const ranges: {
-      weekStart: string;
-      weekEnd: string;
-      dayCount: number;
-      expectedHours: number;
-    }[] = [];
-    let rangeStart = -1;
-    for (let i = 0; i < missed.length; i++) {
-      if (missed[i]) {
-        if (rangeStart === -1) rangeStart = i;
-      } else {
-        if (rangeStart !== -1) {
-          ranges.push({
-            weekStart: weeks[rangeStart],
-            weekEnd: weeks[i - 1],
-            dayCount: (i - rangeStart) * 5, // 5 working days per week
-            expectedHours: (i - rangeStart) * 40, // 8h × 5 days
-          });
-          rangeStart = -1;
-        }
-      }
-    }
-    if (rangeStart !== -1) {
-      ranges.push({
-        weekStart: weeks[rangeStart],
-        weekEnd: weeks[missed.length - 1],
-        dayCount: (missed.length - rangeStart) * 5,
-        expectedHours: (missed.length - rangeStart) * 40,
-      });
-    }
-
-    return ranges.map((r, idx) => ({
-      id: `missed-${idx}`,
-      title: 'Missed Timesheet Entry',
-      subtitle: `(${this.fmtDate(r.weekStart)} to ${this.fmtDate(r.weekEnd)})`,
-      weekStart: r.weekStart,
-      dayCount: r.dayCount,
-      expectedHours: r.expectedHours,
-    }));
-  }
-
-  private fmtDate(iso: string): string {
-    const [y, m, d] = iso.split('-').map(Number);
-    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
+  /** Scan every completed week from the timesheet start (Oct 2026) through
+   *  last week and return ranges of consecutive weeks that need attention:
+   *  missed (no timesheet, no lines, or zero hours logged Mon–Fri) or draft
+   *  (hours logged but the sheet is open/draft, not submitted). The rules
+   *  live in missedEntries.ts so they can be unit tested without a
+   *  repository; the fetched Prisma rows structurally fit TimesheetWeekSheet
+   *  (weekStart + status + the Mon–Fri hours on each line). */
+  async getMissedEntries(userId: number): Promise<MissedEntryResponseDto[]> {
+    /* One query for every sheet from the timesheet start onward (the helper
+       filters to the completed weeks) — avoids a per-week round trip. */
+    const sheets = await this.tsRepo.findByUserFrom(userId, TIMESHEET_START_WEEK);
+    return buildMissedEntries(sheets);
   }
 
   private weekEndOf(weekStart: string): string {

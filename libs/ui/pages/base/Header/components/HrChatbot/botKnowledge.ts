@@ -263,7 +263,7 @@ const entries: Entry[] = [
       'decide',
     ],
     answer:
-      'My Approvals (on the Timesheet dashboard) links to the shared Approvals page — one tab per type: Timesheet, Reopen Timesheet, Time-Off, Project, Customer, Exti, Expense and Employee Self Service. Decide in-cell with the Action field, or bulk with Approve All / Reject All; decided requests move to the history table.',
+      'My Approvals (on the Timesheet dashboard) links to the shared Approvals page — one tab per type: Timesheet, Reopen Timesheet, Time-Off, Project, Customer, Exti, Expense and Employee Self Service. Tick rows and use the toolbar Approve / Reject actions, or Approve All / Reject All; decided requests move to the history table.',
     link: { key: 'TIMESHEET_APPROVALS', label: 'My Approvals' },
   },
   {

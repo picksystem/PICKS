@@ -317,6 +317,8 @@ async function clearAndSeed() {
 
   // Clear all data using raw SQL (delete child tables first due to FK constraints)
   await pool.query(`
+    DELETE FROM "TimesheetLine" WHERE true;
+    DELETE FROM "Timesheet" WHERE true;
     DELETE FROM "UserLeaveRequest" WHERE true;
     DELETE FROM "UserLeaveBalance" WHERE true;
     DELETE FROM "AdminIncidentActivity" WHERE true;
@@ -514,7 +516,7 @@ async function clearAndSeed() {
       {
         title: 'Approving Timesheets',
         description:
-          'Navigate to Timesheet Approvals, review pending entries, use the Action field to approve or reject in-cell.',
+          'Navigate to Timesheet Approvals, review pending entries, then tick rows and use the toolbar Approve / Reject actions.',
         category: 'Timesheet',
         status: 'published',
       },
@@ -603,6 +605,61 @@ async function clearAndSeed() {
         },
       ],
     });
+  }
+
+  /* Timesheet demo data: for each seeded user, one approved week
+     (05 Oct), one open and one draft week (19 / 26 Oct) — so the
+     dashboard's "My Action" card shows a missed range (12 Oct + all of
+     Nov/Dec) next to draft entries, with the rest of October settled. A
+     submitted + a pending week keep the Timesheet Approvals queue alive
+     for the manager-review toolbar. */
+  const timesheetWeeks = [
+    { weekStart: '2026-10-05', status: 'approved' },
+    { weekStart: '2026-10-19', status: 'open' },
+    { weekStart: '2026-10-26', status: 'draft' },
+    { weekStart: '2026-11-02', status: 'submitted' },
+    { weekStart: '2026-11-09', status: 'pending' },
+  ];
+  for (const { user } of leaveSeed) {
+    for (const w of timesheetWeeks) {
+      await (prisma as any).timesheet.create({
+        data: {
+          userId: user.id,
+          weekStart: w.weekStart,
+          status: w.status,
+          totalHours: 40,
+          billableHours: 40,
+          nonBillableHours: 0,
+          submittedAt:
+            w.status === 'submitted' || w.status === 'pending'
+              ? new Date(`${w.weekStart}T17:30:00Z`)
+              : w.status === 'approved'
+                ? new Date(`${w.weekStart}T16:00:00Z`)
+                : undefined,
+          submittedBy:
+            w.status === 'submitted' || w.status === 'pending' || w.status === 'approved'
+              ? user.email
+              : undefined,
+          approvedAt: w.status === 'approved' ? new Date(`${w.weekStart}T08:00:00Z`) : undefined,
+          approvedBy: w.status === 'approved' ? user.email : undefined,
+          lines: {
+            create: [
+              {
+                client: 'ServiceOps Client',
+                project: 'ServiceOps Platform',
+                task: 'Development',
+                billable: true,
+                monday: 8,
+                tuesday: 8,
+                wednesday: 8,
+                thursday: 8,
+                friday: 8,
+              },
+            ],
+          },
+        },
+      });
+    }
   }
 
   // Seed sample incidents across all statuses and priorities

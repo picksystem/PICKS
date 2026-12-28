@@ -4,12 +4,15 @@
 // (cookie session, credentials: 'include' on baseApi), so no per-call auth.
 
 import {
+  IMissedTimesheetEntry,
   ITimesheet,
   ITimesheetApiResponse,
   ITimesheetApprovalHistoryItem,
+  ITimesheetDecisionResult,
   ITimesheetLine,
   ITimesheetWeekParams,
   ICreateTimesheetLineInput,
+  IRejectTimesheetInput,
   ISaveTimesheetInput,
   IUpdateTimesheetLineInput,
 } from '@serviceops/interfaces';
@@ -109,6 +112,39 @@ export const timesheetApi = baseApi.injectEndpoints({
         response.data,
       providesTags: ['Timesheet'],
     }),
+
+    /** GET /api/user/timesheet/missed-entries — ranges of past weeks whose
+     *  timesheet was never filed (the dashboard's "My Action" card). */
+    getMissedTimesheetEntries: builder.query<IMissedTimesheetEntry[], void>({
+      query: () => '/api/user/timesheet/missed-entries',
+      transformResponse: (response: ITimesheetApiResponse<IMissedTimesheetEntry[]>) =>
+        response.data,
+      providesTags: ['Timesheet'],
+    }),
+
+    /** POST /api/user/timesheet/approvals/:id/approve — manager decision. */
+    approveTimesheet: builder.mutation<ITimesheetDecisionResult, { id: string }>({
+      query: ({ id }) => ({
+        url: `/api/user/timesheet/approvals/${id}/approve`,
+        method: 'POST',
+      }),
+      transformResponse: (response: ITimesheetApiResponse<ITimesheetDecisionResult>) =>
+        response.data,
+      invalidatesTags: ['Timesheet'],
+    }),
+
+    /** POST /api/user/timesheet/approvals/:id/reject — the reason is
+     *  required and stored on the sheet for the owner. */
+    rejectTimesheet: builder.mutation<ITimesheetDecisionResult, IRejectTimesheetInput>({
+      query: ({ id, reason }) => ({
+        url: `/api/user/timesheet/approvals/${id}/reject`,
+        method: 'POST',
+        body: { reason },
+      }),
+      transformResponse: (response: ITimesheetApiResponse<ITimesheetDecisionResult>) =>
+        response.data,
+      invalidatesTags: ['Timesheet'],
+    }),
   }),
   overrideExisting: false,
 });
@@ -123,4 +159,7 @@ export const {
   useUpdateTimesheetLineMutation,
   useDeleteTimesheetLineMutation,
   useGetTimesheetApprovalHistoryQuery,
+  useGetMissedTimesheetEntriesQuery,
+  useApproveTimesheetMutation,
+  useRejectTimesheetMutation,
 } = timesheetApi;

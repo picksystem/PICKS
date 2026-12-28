@@ -17,6 +17,8 @@ interface ProjectSearchFieldProps {
   onChange: (value: string) => void;
   required?: boolean;
   disabled?: boolean;
+  error?: boolean;
+  helperText?: React.ReactNode;
   sx?: Record<string, unknown>;
 }
 
@@ -26,6 +28,8 @@ const ProjectSearchField = ({
   onChange,
   required = false,
   disabled = false,
+  error,
+  helperText,
   sx,
 }: ProjectSearchFieldProps) => {
   const { clientsAndProjects } = useConfiguration();
@@ -119,6 +123,8 @@ const ProjectSearchField = ({
       <TextField
         required={required}
         disabled={disabled}
+        error={error}
+        helperText={helperText}
         placeholder={loading ? 'Loading...' : 'Search projects...'}
         value={inputValue}
         onChange={(e) => handleInputChange(e.target.value)}

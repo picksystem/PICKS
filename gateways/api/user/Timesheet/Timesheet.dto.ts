@@ -68,22 +68,50 @@ export interface TimesheetResponseDto {
 
 export interface TimesheetApprovalHistoryItemDto {
   id: string;
+  /** Monday of the week, "YYYY-MM-DD" */
+  weekStart: string;
   period: string;
   status: TimesheetLineStatus;
   submittedOn: string;
   submittedBy: string;
   approvedBy: string;
+  /** The sheet owner's display name + employee id (queue's Employee/Emp Id
+   *  columns; em-dash when the user row predates the field). */
+  ownerName: string;
+  ownerEmployeeId: string;
+  /** Present on rejected sheets — who decided and the reason the owner sees. */
+  rejectedBy: string | null;
+  rejectionReason: string | null;
+  /** Manager-review queue extras: the sheet's hours, notes, and lines so
+   *  the approvals table + view dialog render from this one fetch. */
+  totalHours: number;
+  billableHours: number;
+  nonBillableHours: number;
+  externalNote: string | null;
+  internalNote: string | null;
+  lines: TimesheetLineResponseDto[];
 }
 
-/** One missed-entry range returned to the frontend. */
+/** Why a range is flagged: the week was never filed, or it was saved as a
+ *  draft (hours logged, not submitted). */
+export type MissedEntryKind = 'missed' | 'draft';
+
+/** One missed/draft-entry range returned to the frontend. */
 export interface MissedEntryResponseDto {
   id: string;
-  /** e.g. "Missed Timesheet Entry" */
+  /** "missed" — no sheet, no lines, or zero hours; "draft" — hours logged
+   *  but the sheet was not submitted. */
+  kind: MissedEntryKind;
+  /** e.g. "Missed Timesheet Entry" / "Draft Timesheet Entry" */
   title: string;
-  /** e.g. "(10 Sep 2026 to 16 Sep 2026)" */
+  /** e.g. "(03 Oct 2026 to 30 Oct 2026)" — the Saturday–Friday calendar band */
   subtitle: string;
-  /** The Monday of the missed week, "YYYY-MM-DD" */
+  /** The Monday of the first missed week, "YYYY-MM-DD" */
   weekStart: string;
+  /** The Monday of the last missed week, "YYYY-MM-DD" */
+  weekEnd: string;
+  /** How many consecutive weeks the range covers */
+  weekCount: number;
   /** Number of consecutive missed working days in this range */
   dayCount: number;
   /** Total hours that should have been logged */
@@ -149,10 +177,14 @@ const DAY_NOTES = (label: string) =>
       return true;
     }) as unknown as yup.MixedSchema<DayNoteMap | null>;
 
+/* All three identifiers are mandatory on a persisted line: the UI enforces
+ *  this per-line, and leave rows store a "—" placeholder for the inapplicable
+ *  Client / Project so they satisfy the rule too. .trim() + .required() means
+ *  whitespace-only values are rejected, not just absent. */
 export const CreateTimesheetLineSchema = yup.object({
-  client: yup.string().required('Client is required').max(200),
-  project: yup.string().max(200).nullable(),
-  task: yup.string().required('Task is required').max(200),
+  client: yup.string().trim().required('Client is required').max(200),
+  project: yup.string().trim().required('Project is required').max(200),
+  task: yup.string().trim().required('Task is required').max(200),
   externalNote: yup.string().max(50_000).nullable(),
   internalNote: yup.string().max(50_000).nullable(),
   billable: yup.boolean().default(true),
@@ -193,7 +225,10 @@ export type UpdateTimesheetLineDto = yup.InferType<typeof UpdateTimesheetLineSch
 
 export const SaveTimesheetSchema = yup.object({
   weekStart: WEEK_START_SCHEMA.required(),
-  status: yup.string().oneOf(['open', 'draft', 'pending', 'submitted', 'approved', 'rejected']).required(),
+  status: yup
+    .string()
+    .oneOf(['open', 'draft', 'pending', 'submitted', 'approved', 'rejected'])
+    .required(),
   externalNote: yup.string().max(50_000).nullable(),
   internalNote: yup.string().max(50_000).nullable(),
   lines: yup.array(CreateTimesheetLineSchema).min(0).required('Lines are required'),
@@ -209,4 +244,27 @@ export const WithdrawTimesheetSchema = yup.object({
 export interface WithdrawTimesheetDto {
   weekStart: string;
   reason: string;
+}
+
+/* ── Manager decision on a sheet (approve / reject) ── */
+
+/** POST /api/user/timesheet/approvals/:id/reject — a manager rejection always
+ *  carries the reason the employee sees back on the sheet. */
+export const RejectTimesheetSchema = yup.object({
+  reason: yup
+    .string()
+    .required('Rejection reason is required')
+    .max(50_000, 'Rejection reason is too long'),
+});
+
+export type RejectTimesheetDto = yup.InferType<typeof RejectTimesheetSchema>;
+
+/** What the decision endpoints return: the sheet's new state plus the stamp. */
+export interface TimesheetDecisionResponseDto {
+  id: string;
+  weekStart: string;
+  status: TimesheetLineStatus;
+  decidedBy: string;
+  decidedAt: string;
+  rejectionReason: string | null;
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Box, Typography, IconButton, PageHeader, Tooltip, Loader } from '../../../components';
 import { Menu, MenuItem, Stack, Box as MuiBox } from '@mui/material';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
@@ -16,7 +16,6 @@ import { constants } from '@serviceops/utils';
 import { useStyles } from './styles';
 import { DayMenu, DayStatus, TimesheetDay } from './types/timesheetDashboard.types';
 import {
-  actionItems,
   approvalItems,
   buildMonthDays,
   DEFAULT_VIEW_DATE,
@@ -25,6 +24,7 @@ import {
   MONTH_NAMES,
   STATUS_BY_MONTH,
 } from './data/timesheetDashboard.data';
+import { buildMyActionItems } from './data/myActionItems';
 import dayjs from 'dayjs';
 import CreateLeaveModal from './CreateLeaveModal';
 import {
@@ -36,6 +36,7 @@ import {
 import {
   useGetLeaveBalanceQuery,
   useGetLeaveRequestsQuery,
+  useGetMissedTimesheetEntriesQuery,
   useLazyGetTimesheetQuery,
 } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
@@ -243,6 +244,49 @@ const TimesheetDashboard = () => {
   const [selectedLeaveDate, setSelectedLeaveDate] = useState('');
   const { data: leaveBalances = [] } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [] } = useGetLeaveRequestsQuery();
+
+  /* Missed-timesheet ranges (weeks with no hours up to today) — the live
+     replacement for the old hardcoded "Missed Timesheet Entry" row. Provides
+     the 'Timesheet' tag, so saving/submitting a sheet (which invalidates it)
+     refreshes this list automatically; focus refetch catches the return from
+     the submit page as well. */
+  const { data: missedEntries = [], error: missedEntriesError } =
+    useGetMissedTimesheetEntriesQuery(undefined, {
+      refetchOnFocus: true,
+      refetchOnReconnect: true,
+    });
+
+  const leavePageTo = appRole === 'user' ? UserPath.LEAVE : BasePath.LEAVE;
+
+  /* Open the submit page on the first week of a missed range. The page takes
+     the display band (?weekStart=<Sat>&weekEnd=<Fri>), so convert the range's
+     Monday start into its Saturday–Friday band. */
+  const openMissedWeek = useCallback(
+    (weekStart: string) => {
+      const bandStart = addDaysIso(weekStart, -2);
+      navigateToPath(
+        `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`,
+      );
+    },
+    [navigateToPath, submitPath],
+  );
+
+  const openLeavePage = useCallback(
+    () => navigateToPath(leavePageTo),
+    [navigateToPath, leavePageTo],
+  );
+
+  /* My Action rows, built from live data — missed weeks + rejected leave. */
+  const myActionItems = useMemo(
+    () =>
+      buildMyActionItems({
+        missedEntries,
+        leaveRequests,
+        onOpenWeek: openMissedWeek,
+        onOpenLeave: openLeavePage,
+      }),
+    [missedEntries, leaveRequests, openMissedWeek, openLeavePage],
+  );
 
   /* The set of "YYYY-MM-DD" dates that already carry a submitted or approved
      leave request. Days in this set must not offer "Apply for leave" again
@@ -682,11 +726,15 @@ const TimesheetDashboard = () => {
         {/* ── My Action card ── */}
         <MuiBox className={classes.card}>
           <Typography className={classes.cardTitle}>My Action</Typography>
-          {actionItems.map((item) => (
+          {myActionItems.map((item) => (
             <MuiBox
               key={item.id}
               className={cx(classes.listRow, item.disabled && classes.listRowDisabled)}
-              onClick={item.disabled ? undefined : () => notify.info(`${item.title} coming soon`)}
+              onClick={
+                item.disabled
+                  ? undefined
+                  : (item.onClick ?? (() => notify.info(`${item.title} coming soon`)))
+              }
             >
               <MuiBox className={classes.listRowText}>
                 <Typography className={classes.listRowTitle}>{item.title}</Typography>
@@ -695,6 +743,15 @@ const TimesheetDashboard = () => {
               <ChevronRightIcon className={classes.chevron} />
             </MuiBox>
           ))}
+          {myActionItems.length === 0 && (
+            <Typography
+              variant='caption'
+              color='text.secondary'
+              sx={{ display: 'block', py: 2, textAlign: 'center' }}
+            >
+              {missedEntriesError ? "Couldn't load action items" : 'Nothing needs your attention'}
+            </Typography>
+          )}
         </MuiBox>
 
         {/* ── My Approvals card ── */}
@@ -757,7 +814,14 @@ const TimesheetDashboard = () => {
               .flatMap((r) => {
                 const start = dayjs(r.startDate);
                 const end = r.endDate ? dayjs(r.endDate) : start;
-                const days: { id: string; dateStr: string; month: string; day: string; title: string; leaveStatus: string }[] = [];
+                const days: {
+                  id: string;
+                  dateStr: string;
+                  month: string;
+                  day: string;
+                  title: string;
+                  leaveStatus: string;
+                }[] = [];
                 let cursor = start;
                 while (cursor.isSame(end, 'day') || cursor.isBefore(end, 'day')) {
                   days.push({
@@ -774,12 +838,19 @@ const TimesheetDashboard = () => {
               });
 
             const combined = [...personalLeaves]
-              .filter((item) => dayjs(item.dateStr).isSame(today, 'day') || dayjs(item.dateStr).isAfter(today))
+              .filter(
+                (item) =>
+                  dayjs(item.dateStr).isSame(today, 'day') || dayjs(item.dateStr).isAfter(today),
+              )
               .sort((a, b) => a.dateStr.localeCompare(b.dateStr) || a.title.localeCompare(b.title));
 
             if (combined.length === 0) {
               return (
-                <Typography variant='body2' color='text.secondary' sx={{ py: 2, textAlign: 'center' }}>
+                <Typography
+                  variant='body2'
+                  color='text.secondary'
+                  sx={{ py: 2, textAlign: 'center' }}
+                >
                   No upcoming holidays or leave requests
                 </Typography>
               );
@@ -790,7 +861,12 @@ const TimesheetDashboard = () => {
                 {combined.map((item) => {
                   const dotColor = LEAVE_STATUS_COLORS[item.leaveStatus] || '#7c3aed';
                   return (
-                    <Stack key={item.id} direction='row' spacing={1} sx={{ mb: 1, alignItems: 'center' }}>
+                    <Stack
+                      key={item.id}
+                      direction='row'
+                      spacing={1}
+                      sx={{ mb: 1, alignItems: 'center' }}
+                    >
                       <MuiBox className={classes.eventDateBox}>
                         <Typography className={classes.eventDateDay}>{item.day}</Typography>
                         <Typography className={classes.eventDateMonth}>{item.month}</Typography>

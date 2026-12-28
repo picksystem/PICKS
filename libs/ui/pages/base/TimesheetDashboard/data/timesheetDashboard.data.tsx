@@ -7,7 +7,6 @@ import ReceiptIcon from '@mui/icons-material/Receipt';
 import PeopleIcon from '@mui/icons-material/People';
 import BadgeIcon from '@mui/icons-material/Badge';
 import {
-  ActionItem,
   ApprovalItem,
   DayStatus,
   HolidayItem,
@@ -177,38 +176,6 @@ export const leaveRows: LeaveRow[] = [
     type: 'Privilege Leave',
     note: 'Srinivas Penumalla',
     status: 'submitted',
-  },
-];
-
-export const actionItems: ActionItem[] = [
-  {
-    id: 'act-1',
-    title: 'Employee Privacy Policy',
-    subtitle: 'Click to view the Policy',
-  },
-  {
-    id: 'act-2',
-    title: 'Missed Timesheet Entry',
-    subtitle: '(10-Sep-2023 to 16-Sep-2023)',
-    disabled: true,
-  },
-  {
-    id: 'act-3',
-    title: 'Timesheet Info Required',
-    subtitle: '(10-May-2026 to 16-May-2026)',
-    disabled: true,
-  },
-  {
-    id: 'act-4',
-    title: 'Time-Off Rejected',
-    subtitle: '(08-Sep-2025 to 08-Sep-2025)',
-    disabled: true,
-  },
-  {
-    id: 'act-5',
-    title: 'Time-Off Rejected',
-    subtitle: '(09-Sep-2025 to 09-Sep-2025)',
-    disabled: true,
   },
 ];
 

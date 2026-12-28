@@ -7,8 +7,137 @@ import BadgeIcon from '@mui/icons-material/Badge';
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import PeopleIcon from '@mui/icons-material/People';
 
+import { useGetTimesheetApprovalHistoryQuery } from '@serviceops/services';
+import type { ITimesheetApprovalHistoryItem } from '@serviceops/interfaces';
+
 /* Shared accent for every approvals table (Configuration-style panel look). */
 export const APPROVALS_ACCENT = '#0369a1';
+
+/* The week's day columns, matching the Timesheet page's day keys. */
+const WEEK_DAY_KEYS: { key: string; day: string }[] = [
+  { key: 'monday', day: 'Mon' },
+  { key: 'tuesday', day: 'Tue' },
+  { key: 'wednesday', day: 'Wed' },
+  { key: 'thursday', day: 'Thu' },
+  { key: 'friday', day: 'Fri' },
+  { key: 'saturday', day: 'Sat' },
+  { key: 'sunday', day: 'Sun' },
+];
+
+const DAY_DATE = (iso: string, dayOffset: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  date.setUTCDate(date.getUTCDate() + dayOffset);
+  return String(date.getUTCDate());
+};
+
+/** The read-only week sheet behind a timesheet-approval row, built from a
+ *  live API item (the manager-review queue). `lines` carry the API's
+ *  monday..sunday dayValues, matching the view dialog's day columns. */
+export interface TimesheetQueueRow {
+  id: string;
+  weekStart: string;
+  period: string;
+  status: string;
+  submittedOn: string;
+  submittedBy: string;
+  approvedBy: string;
+  rejectedBy: string | null;
+  rejectionReason: string | null;
+  employee: string;
+  empId: string;
+  client: string;
+  project: string;
+  task: string;
+  submissionDate: string;
+  projectHours: number;
+  timeOffHours: number;
+  comment: string;
+  timesheetDetail: TimesheetDetail;
+}
+
+/** Build a queue row (table + view dialog) from one live approval item.
+ *  The first line's client/project/task head the columns; hours split into
+ *  billable (project) and leave (time-off) like the table expects. */
+export const toTimesheetQueueRow = (item: ITimesheetApprovalHistoryItem): TimesheetQueueRow => {
+  const weekDays = WEEK_DAY_KEYS.map(({ key, day }, i) => ({
+    key,
+    day,
+    date: DAY_DATE(item.weekStart, i),
+  }));
+  const lines = item.lines.map((l) => ({
+    id: l.id,
+    client: l.client,
+    project: l.project ?? '—',
+    task: l.task,
+    billable: l.billable,
+    dayValues: l.dayValues,
+  }));
+  /* The first line heads the Client/Project/Task columns. Project hours are
+     the billable total; time-off hours are the non-billable ones (holidays
+     and leaves log as non-billable "Vacation"/"Fixed holidays" lines). */
+  const primary = item.lines[0];
+  const comment = item.externalNote ?? item.internalNote ?? '—';
+  return {
+    id: item.id,
+    weekStart: item.weekStart,
+    period: item.period,
+    status: item.status,
+    submittedOn: item.submittedOn,
+    submittedBy: item.submittedBy,
+    approvedBy: item.approvedBy,
+    rejectedBy: item.rejectedBy,
+    rejectionReason: item.rejectionReason,
+    employee: item.ownerName,
+    empId: item.ownerEmployeeId,
+    client: primary?.client ?? '—',
+    project: primary?.project ?? '—',
+    task: primary?.task ?? '—',
+    submissionDate: item.submittedOn,
+    projectHours: item.billableHours,
+    timeOffHours: item.nonBillableHours,
+    comment,
+    timesheetDetail: {
+      submittedBy: item.submittedBy,
+      period: item.period,
+      submittedOn: item.submittedOn,
+      status: item.status as TimesheetDetail['status'],
+      weekDays,
+      externalNote: item.externalNote ?? undefined,
+      internalNote: item.internalNote ?? undefined,
+      lines,
+    },
+  };
+};
+
+/** The pending manager-review queue (submitted / pending sheets) plus the
+ *  already-decided sheets (approved / rejected) for the history panel — all
+ *  from the one approvals fetch. The page falls back to the static demo rows
+ *  below only when the API errors, so a live account with no submissions yet
+ *  shows empty panels rather than fake data. */
+export const toTimesheetHistoryRow = (item: ITimesheetApprovalHistoryItem) => {
+  const row = toTimesheetQueueRow(item);
+  const approved = item.status === 'approved';
+  return {
+    ...row,
+    status: approved ? 'Approved' : 'Rejected',
+    decisionBy: approved ? item.approvedBy : (item.rejectedBy ?? '—'),
+    /* Rejected sheets surface the manager's reason in the read-only column. */
+    comment: approved ? row.comment : (item.rejectionReason ?? row.comment),
+  };
+};
+
+export const useTimesheetApprovalQueue = () => {
+  const { data = [], isLoading, isError } = useGetTimesheetApprovalHistoryQuery();
+  const pendingItems = data.filter((i) => i.status === 'submitted' || i.status === 'pending');
+  const decidedItems = data.filter((i) => i.status === 'approved' || i.status === 'rejected');
+  return {
+    pendingRows: pendingItems.map(toTimesheetQueueRow),
+    historyRows: decidedItems.map(toTimesheetHistoryRow),
+    isLoading,
+    isError,
+  };
+};
 
 /* One day column of the week sheet (Mon…Sun keys, matching the Timesheet
    page's dayKeys). */
@@ -37,7 +166,7 @@ export interface TimesheetDetail {
   submittedBy: string;
   period: string;
   submittedOn: string;
-  status: 'submitted' | 'approved' | 'rejected';
+  status: 'submitted' | 'pending' | 'approved' | 'rejected';
   weekDays: TimesheetViewDay[];
   externalNote?: string;
   internalNote?: string;
@@ -54,7 +183,7 @@ export type ApprovalType =
   | 'expense'
   | 'employeeSelfService';
 
-/** What the searchable Action dropdown can decide a request as. */
+/** The manager decisions a request can be given. */
 export type ActionDecision = 'Approve' | 'Reject' | 'Info Required' | 'Change Approver';
 
 export interface ApprovalTab {
@@ -74,9 +203,11 @@ export interface ApprovalTab {
   rows: Record<string, unknown>[];
   /** Requests already decided (approved/rejected) for this type. */
   historyRows: Record<string, unknown>[];
-  /** Row type with the searchable Action dropdown (only set for the
-     Timesheet Approval table). */
-  withActionDecision?: boolean;
+  /** Manager-review table (only set for the Timesheet Approval table): the
+     page adds a leading select-all checkbox, a read-only submitted Comment
+     column and a trailing Check (eye) column, and the toolbar drives the
+     Approve / Reject decisions. */
+  withManagerReview?: boolean;
 }
 
 const commonColumns = [
@@ -97,8 +228,8 @@ export const approvalTabs: ApprovalTab[] = [
     entity: 'Timesheet Approval',
     accordionId: 'timesheet-approval',
     /* Full manager-review header set — the pending table renders these
-       plus a leading select-all checkbox and a trailing Action/Check
-       column, both built by the page. */
+       plus a leading select-all checkbox, a read-only submitted Comment
+       column and a trailing Check (eye) column, all built by the page. */
     columns: [
       { id: 'empId', label: 'Emp Id', minWidth: 80 },
       { id: 'employee', label: 'Employee', minWidth: 150 },
@@ -122,7 +253,10 @@ export const approvalTabs: ApprovalTab[] = [
       { name: 'period', label: 'Period' },
       { name: 'status', label: 'Status' },
     ],
-    withActionDecision: true,
+    withManagerReview: true,
+    /* Demo rows are a fallback only — the page feeds the pending queue from
+       GET /api/user/timesheet/approvals and uses these when the API has no
+       submitted sheets for the logged-in user yet. */
     rows: [
       {
         id: 'ts-1',

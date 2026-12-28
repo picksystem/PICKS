@@ -10,6 +10,7 @@ import {
   GetTimesheetParamsDto,
   SaveTimesheetDto,
   UpdateTimesheetLineDto,
+  RejectTimesheetSchema,
   WithdrawTimesheetSchema,
 } from './Timesheet.dto';
 
@@ -138,6 +139,48 @@ export class TimesheetController {
       res.json({ message: 'Approval history retrieved', data: result });
     } catch (error) {
       next(error);
+    }
+  };
+
+  /** GET /api/user/timesheet/missed-entries — ranges of past weeks whose
+   *  timesheet was never filed (feeds the dashboard's "My Action" card). */
+  missedEntries = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.getMissedEntries(req.user!.id);
+      res.json({ message: 'Missed entries retrieved', data: result });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  /** POST /api/user/timesheet/approvals/:id/approve — manager decision. The
+   *  decider's display name stamps approvedBy so the history reads well. */
+  approve = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = await this.service.approve(req.user!.id, req.params.id, req.user!.name);
+      res.json({ message: 'Timesheet approved', data: result });
+    } catch (error) {
+      this.handle(error, next);
+    }
+  };
+
+  /** POST /api/user/timesheet/approvals/:id/reject — manager decision with
+   *  the reason the employee sees back on the sheet. */
+  reject = async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const validated = await RejectTimesheetSchema.validate(req.body, {
+        abortEarly: false,
+        stripUnknown: true,
+      });
+      const result = await this.service.reject(
+        req.user!.id,
+        req.params.id,
+        validated.reason,
+        req.user!.name,
+      );
+      res.json({ message: 'Timesheet rejected', data: result });
+    } catch (error) {
+      this.handle(error, next);
     }
   };
 

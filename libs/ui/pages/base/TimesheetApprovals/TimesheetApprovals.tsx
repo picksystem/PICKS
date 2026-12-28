@@ -14,39 +14,34 @@ import {
   Button,
   IconButton,
   Tooltip,
-  TextField,
 } from '../../../components';
-import { Checkbox, Stack } from '@mui/material';
+import { Checkbox, Stack, alpha } from '@mui/material';
 
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import CancelIcon from '@mui/icons-material/Cancel';
+import ClearIcon from '@mui/icons-material/Clear';
 import VisibilityIcon from '@mui/icons-material/Visibility';
-import CommentIcon from '@mui/icons-material/Comment';
-import EditIcon from '@mui/icons-material/Edit';
 import NavigateBeforeIcon from '@mui/icons-material/NavigateBefore';
 import { GenericPanel, type TableConfig } from '@serviceops/genericpanel';
 import { ConfigFormDialog } from '@serviceops/configdialogs';
-import { useAuth, useNotification, useAppNavigation } from '@serviceops/hooks';
+import { useAuth, useNotification, useAppNavigation, useFieldError } from '@serviceops/hooks';
+import { useApproveTimesheetMutation, useRejectTimesheetMutation } from '@serviceops/services';
 import { constants } from '@serviceops/utils';
 import {
   RichTextEditor,
   parseRichText,
   serializeRichText,
 } from '../Configuration/shared/RichTextEditor';
-import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
-import { OptionsSearchField } from '../Configuration/shared/GenericPanel/components/OptionsSearchField/OptionsSearchField';
 import { useStyles } from './styles';
 import {
   APPROVALS_ACCENT,
   approvalTabs,
+  useTimesheetApprovalQueue,
   type ActionDecision,
   type ApprovalType,
   type TimesheetDetail,
 } from './timesheetApprovals.config';
 import TimesheetViewDialog from './TimesheetViewDialog';
-
-/* The searchable Action dropdown on the Timesheet Approval table */
-const ACTION_OPTIONS: ActionDecision[] = ['Approve', 'Reject', 'Info Required', 'Change Approver'];
 
 /* Row type for the history panel (decided requests) */
 interface HistoryRow {
@@ -63,54 +58,6 @@ const VALID_KEYS: ApprovalType[] = approvalTabs.map((t) => t.key);
 
 /* Stable id for a generic panel row (rows are Record<string, unknown>). */
 const rowKey = (r: Record<string, unknown>) => String(r.id ?? '');
-
-/* Same preview rule as the Timesheet page's NoteCellButton: show the first
-   line of a rich-text note, truncated, as the field's placeholder text. */
-const commentPreview = (note: string, maxLen = 32): string => {
-  const text = parseRichText(note).segments[0]?.text?.trim() ?? '';
-  if (!text) return '';
-  return text.length > maxLen ? `${text.slice(0, maxLen)}…` : text;
-};
-
-/* ── Comment dialog: mirrors the Timesheet page's note dialog — same
-   ConfigFormDialog shell, accent header, and the Configuration
-   RichTextEditor. Used by the Comment column so a manager can read/edit
-   the request's comment the same way the Timesheet submit page's comment
-   field works. */
-const CommentDialog = ({
-  open,
-  draft,
-  onClose,
-  onDraftChange,
-}: {
-  open: boolean;
-  draft: string;
-  onClose: () => void;
-  onDraftChange: (d: string) => void;
-}) => (
-  <ConfigFormDialog
-    open={open}
-    onClose={onClose}
-    onSubmit={onClose}
-    isEdit
-    icon={<CommentIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
-    accent={APPROVED_ESTIMATES_ACCENT}
-    title='Comment'
-    editTitle='Comment'
-    subtitle='Add a note to this request.'
-    submitLabel='Save'
-    maxWidth='md'
-  >
-    <Box sx={{ borderRadius: 1 }}>
-      <RichTextEditor
-        value={{ segments: parseRichText(draft).segments }}
-        onChange={(value) => onDraftChange(serializeRichText(value.segments))}
-        showFooterActions={false}
-        title='Comment'
-      />
-    </Box>
-  </ConfigFormDialog>
-);
 
 const TimesheetApprovals = () => {
   const { classes } = useStyles();
@@ -150,24 +97,13 @@ const TimesheetApprovals = () => {
      view dialog for that row. */
   const [viewing, setViewing] = useState<{ rowId: string; detail: TimesheetDetail } | null>(null);
 
-  /* The Comment cell (Timesheet Approval rows) opens the comment dialog —
-     same field pattern as the Timesheet submit page's note cell. The
-     dialog's editor is stateful (its draft lives in `commentRow`); per-row
-     saved drafts live in `commentDrafts`. */
-  const [commentRow, setCommentRow] = useState<{ rowId: string; draft: string } | null>(null);
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-  const openComment = useCallback((rowId: string, initial: string) => {
-    setCommentRow({ rowId, draft: initial });
-  }, []);
-  const handleCommentDraftChange = useCallback((d: string) => {
-    setCommentRow((prev) => (prev ? { ...prev, draft: d } : prev));
-  }, []);
-  const closeComment = useCallback(() => {
-    if (commentRow) {
-      setCommentDrafts((prev) => ({ ...prev, [commentRow.rowId]: commentRow.draft }));
-    }
-    setCommentRow(null);
-  }, [commentRow]);
+  /* Reject dialog (same pattern as the Cancel Time-Off dialog): opens when
+     Reject / Reject All is clicked and captures a required reason before
+     the rows are actually rejected. */
+  const reqError = useFieldError();
+  const [rejectTargets, setRejectTargets] = useState<string[] | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectTouched, setRejectTouched] = useState(false);
 
   /* Clear any row selection when the manager switches approval type, so a
      checkbox selection from one table never leaks into another. */
@@ -181,19 +117,170 @@ const TimesheetApprovals = () => {
       })`
     : '—';
 
-  /* Only a final decision (Approve/Reject) removes the row from the pending
-     queue; Info Required / Change Approver keep it, updating the status. */
-  const pendingData = useMemo(
-    () =>
-      activeTab.rows.filter((r) => {
-        const d = decisions[rowKey(r)];
-        return !d || d === 'Info Required' || d === 'Change Approver';
-      }),
-    [activeTab, decisions],
+  /* The Timesheet Approval queue is sourced from the approvals API so its
+     rows carry real sheet ids the decision endpoints can act on. The other
+     approval types keep their static rows from the config. The API is the
+     single source of truth for the timesheet queue — the page falls back to
+     the config's demo rows only when the fetch itself errors. */
+  const isTimesheetTab = activeTab.key === 'timesheet';
+  const {
+    pendingRows: apiPendingRows,
+    historyRows: apiHistoryRows,
+    isError: queueError,
+  } = useTimesheetApprovalQueue();
+
+  /* Live queue: the timesheet tab has a working API (no fetch error). While
+     live, decisions post to the backend; otherwise local demo state rules. */
+  const apiQueueActive = isTimesheetTab && !queueError;
+
+  /* Backend mutations for the live queue. A batch posts one decision per
+     sheet; each success flips the row's local status so it leaves the pending
+     queue (the 'Timesheet' tag refetch drops it from the API data too), a
+     failure notifies and leaves the row in place for another attempt. */
+  const [approveTimesheet] = useApproveTimesheetMutation();
+  const [rejectTimesheet] = useRejectTimesheetMutation();
+
+  /* While a decision batch is in flight the toolbar buttons go quiet so a
+     double-click can't fire a second batch at the same sheets. */
+  const [deciding, setDeciding] = useState(false);
+
+  const apiErrorOf = (e: unknown): string => {
+    const err = e as { data?: { message?: string }; error?: string; message?: string };
+    return (
+      err?.data?.message || err?.error || err?.message || 'The request failed. Please try again.'
+    );
+  };
+
+  const applyDecision = useCallback((id: string, decision: 'Approve' | 'Reject') => {
+    setDecisions((prev) => ({ ...prev, [id]: decision }));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
+
+  const approveQueue = useCallback(
+    async (ids: string[]) => {
+      if (ids.length === 0) return;
+      setDeciding(true);
+      const results = await Promise.allSettled(ids.map((id) => approveTimesheet({ id }).unwrap()));
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failures = results.filter((r) => r.status === 'rejected');
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') applyDecision(ids[i], 'Approve');
+      });
+      if (failures.length > 0) notify.error(apiErrorOf(failures[0].reason));
+      if (okCount > 0) {
+        notify.success(okCount > 1 ? `${okCount} timesheets approved` : 'Timesheet approved');
+      }
+      setDeciding(false);
+      setSelected(new Set());
+    },
+    [approveTimesheet, notify, applyDecision],
   );
 
-  const historyData = useMemo(
-    () => [
+  const rejectQueue = useCallback(
+    async (ids: string[], reason: string) => {
+      if (ids.length === 0) return;
+      setDeciding(true);
+      const results = await Promise.allSettled(
+        ids.map((id) => rejectTimesheet({ id, reason }).unwrap()),
+      );
+      const okCount = results.filter((r) => r.status === 'fulfilled').length;
+      const failures = results.filter((r) => r.status === 'rejected');
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') applyDecision(ids[i], 'Reject');
+      });
+      if (failures.length > 0) notify.error(apiErrorOf(failures[0].reason));
+      if (okCount > 0) {
+        notify.info(okCount > 1 ? `${okCount} timesheets rejected` : 'Timesheet rejected');
+      }
+      setDeciding(false);
+      setSelected(new Set());
+    },
+    [rejectTimesheet, notify, applyDecision],
+  );
+
+  /* ── Reject dialog: validate the reason on submit, then reject the
+     remembered row ids (one row, the checked rows, or the whole queue). On
+     the live queue the reason is posted to the reject endpoint. ── */
+  const validateRejectRequired = () => {
+    const errs: Record<string, string> = {};
+    if (!rejectReason.trim()) errs.rejectReason = 'required';
+    return errs;
+  };
+
+  const openRejectDialog = useCallback((ids: string[]) => {
+    setRejectReason('');
+    setRejectTouched(false);
+    setRejectTargets(ids);
+  }, []);
+
+  const closeRejectDialog = () => {
+    setRejectTargets(null);
+    setRejectReason('');
+    setRejectTouched(false);
+  };
+
+  const confirmReject = async () => {
+    setRejectTouched(true);
+    const errs = validateRejectRequired();
+    if (Object.keys(errs).length > 0) return;
+    if (!rejectTargets) return;
+    const targets = rejectTargets;
+    const reason = rejectReason.trim();
+    closeRejectDialog();
+    if (apiQueueActive) {
+      await rejectQueue(targets, reason);
+      return;
+    }
+    /* Static approval types: local demo state only. */
+    setDecisions((prev) => {
+      const next = { ...prev };
+      targets.forEach((id) => {
+        if (id && id !== 'undefined') next[id] = 'Reject';
+      });
+      return next;
+    });
+    setSelected(new Set());
+    if (targets.length > 1) notify.info(`All ${activeTab.label} requests rejected`);
+    else notify.info('Timesheet request rejected');
+  };
+
+  /* Only a final decision (Approve/Reject) removes a row from the pending
+     queue; Info Required / Change Approver keep it (status only). Live
+     timesheet rows start as the API's pending queue; decided ones sink to
+     the history panel (the refetched query drops them from the queue). */
+  const pendingData = useMemo<PanelRow[]>(() => {
+    if (apiQueueActive) {
+      /* Local decisions mirror the API state until the refetch lands. */
+      return apiPendingRows
+        .filter((r) => !decisions[r.id] || !['Approve', 'Reject'].includes(decisions[r.id]))
+        .map((r) => ({ ...r })) as unknown as PanelRow[];
+    }
+    return activeTab.rows.filter((r) => {
+      const d = decisions[rowKey(r)];
+      return !d || d === 'Info Required' || d === 'Change Approver';
+    });
+  }, [apiQueueActive, apiPendingRows, activeTab, decisions]);
+
+  const historyData = useMemo<PanelRow[]>(() => {
+    if (apiQueueActive) {
+      /* Live history: the API's decided sheets + anything just decided. */
+      const localDecided = apiPendingRows
+        .filter((r) => decisions[r.id] === 'Approve' || decisions[r.id] === 'Reject')
+        .map((r) => ({
+          ...r,
+          status: decisions[r.id] === 'Approve' ? 'Approved' : 'Rejected',
+          decisionBy: decidedBy,
+        }));
+      return [
+        ...(apiHistoryRows as unknown as PanelRow[]),
+        ...(localDecided as unknown as PanelRow[]),
+      ];
+    }
+    return [
       ...activeTab.historyRows,
       ...activeTab.rows
         .filter((r) => decisions[rowKey(r)] === 'Approve' || decisions[rowKey(r)] === 'Reject')
@@ -202,13 +289,22 @@ const TimesheetApprovals = () => {
           status: decisions[rowKey(r)] === 'Approve' ? 'Approved' : 'Rejected',
           decisionBy: decidedBy,
         })),
-    ],
-    [activeTab, decisions, decidedBy],
-  );
+    ];
+  }, [apiQueueActive, apiPendingRows, apiHistoryRows, activeTab, decisions, decidedBy]);
 
-  /* Row decision from the searchable Action dropdown (per-row or bulk). */
+  /* Decide a single row (the icon quick actions on the static types). On the
+     live timesheet queue approvals go through the backend; rejections still
+     pass through the reason dialog first. */
   const decide = useCallback(
     (rowId: string, action: ActionDecision) => {
+      if (apiQueueActive && action === 'Approve') {
+        approveQueue([rowId]);
+        return;
+      }
+      if (apiQueueActive && action === 'Reject') {
+        openRejectDialog([rowId]);
+        return;
+      }
       setDecisions((prev) => ({ ...prev, [rowId]: action }));
       setSelected((prev) => {
         const next = new Set(prev);
@@ -220,12 +316,24 @@ const TimesheetApprovals = () => {
       else if (action === 'Reject') notify.info(`${name} request rejected`);
       else notify.info(`${name}: ${action.toLowerCase()} flagged`);
     },
-    [activeTab, notify],
+    [apiQueueActive, activeTab, notify, approveQueue, openRejectDialog],
   );
 
+  /* Batch decide: act on the checked rows (or the whole queue when none are
+     checked). On the live queue approvals post straight to the backend and
+     rejections funnel through the reason dialog; the static types keep the
+     original local-only behaviour. */
   const decideAll = useCallback(
     (action: 'Approve' | 'Reject') => {
       const targets = selected.size > 0 ? [...selected] : pendingData.map(rowKey);
+      if (apiQueueActive && action === 'Approve') {
+        approveQueue(targets);
+        return;
+      }
+      if (apiQueueActive && action === 'Reject') {
+        openRejectDialog(targets);
+        return;
+      }
       setDecisions((prev) => {
         const next = { ...prev };
         targets.forEach((id) => {
@@ -237,7 +345,7 @@ const TimesheetApprovals = () => {
       if (action === 'Approve') notify.success(`All ${activeTab.label} requests approved`);
       else notify.info(`All ${activeTab.label} requests rejected`);
     },
-    [activeTab, notify, selected, pendingData],
+    [apiQueueActive, activeTab, notify, selected, pendingData, approveQueue, openRejectDialog],
   );
 
   /* ── Checkbox selection for the pending queue (drives bulk actions) ── */
@@ -257,6 +365,82 @@ const TimesheetApprovals = () => {
         : new Set(pendingData.map(rowKey)),
     );
   }, [pendingData]);
+
+  /* ── Pending-queue toolbar actions ──
+     No checkbox checked: Approve / Reject only prompt to select a row.
+     One checked: Approve / Reject act on that row.
+     Two or more checked: Approve All / Reject All act on the checked rows,
+     with a Clear button to drop the selection. Reject opens a dialog that
+     asks for a reason before the rejection is applied. */
+  const renderPendingActions = () => {
+    const count = selected.size;
+    const multi = count > 1;
+    const singleId = count === 1 ? [...selected][0] : null;
+    const approve = () => {
+      if (count === 0) {
+        notify.warning('Please select at least one row to approve');
+        return;
+      }
+      if (deciding) return;
+      if (singleId) decide(singleId, 'Approve');
+      else decideAll('Approve');
+    };
+    const reject = () => {
+      if (count === 0) {
+        notify.warning('Please select at least one row to reject');
+        return;
+      }
+      if (deciding) return;
+      if (singleId) openRejectDialog([singleId]);
+      else openRejectDialog([...selected]);
+    };
+    return (
+      <Stack direction='row' spacing={1} alignItems='center'>
+        <Button
+          size='small'
+          variant='contained'
+          startIcon={<CheckCircleOutlineIcon />}
+          disabled={deciding}
+          sx={{
+            textTransform: 'none',
+            bgcolor: '#008a00',
+            '&:hover': { bgcolor: '#008a00' },
+          }}
+          label={multi ? 'Approve All' : 'Approve'}
+          onClick={approve}
+        />
+        <Button
+          size='small'
+          variant='contained'
+          startIcon={<CancelIcon />}
+          disabled={deciding}
+          sx={{
+            textTransform: 'none',
+            bgcolor: '#d32f2f',
+            '&:hover': { bgcolor: '#d32f2f' },
+          }}
+          label={multi ? 'Reject All' : 'Reject'}
+          onClick={reject}
+        />
+        {count > 0 && (
+          <Button
+            size='small'
+            variant='outlined'
+            startIcon={<ClearIcon />}
+            onClick={() => setSelected(new Set())}
+            sx={{
+              textTransform: 'none',
+              borderColor: '#2d5ebb',
+              color: '#2d5ebb',
+              '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
+            }}
+          >
+            Clear
+          </Button>
+        )}
+      </Stack>
+    );
+  };
 
   const pendingColumns: Column<PanelRow>[] = useMemo(() => {
     const toColumn = (c: {
@@ -308,47 +492,10 @@ const TimesheetApprovals = () => {
       },
     };
 
-    /* Searchable per-row action field — the same type-to-filter field used
-       by the "Add Approved Estimate" Ticket Type field (OptionsSearchField):
-       a search input with a filterable list + search/clear adornment. Approve
-       / Reject / Info Required / Change Approver. Info Required + Change
-       Approver keep the row in the pending queue; Approve/Reject move it to
-       the history table. */
-    const actionColumn: Column<PanelRow> = {
-      id: 'action',
-      label: 'Action',
-      /* The field fills the cell (width: 100%) — under the fixed table
-         layout the column is exactly this wide, so it must leave room for
-         the "Select action" input plus its search adornment. */
-      minWidth: 210,
-      align: 'center',
-      sortable: false,
-      filterable: false,
-      format: (_v, row) => {
-        const key = rowKey(row);
-        return (
-          <Box onClick={(e: ReactMouseEvent) => e.stopPropagation()} sx={{ width: '100%' }}>
-            <OptionsSearchField
-              label=''
-              placeholder='Select action'
-              value={decisions[key] ?? ''}
-              onChange={(val) => {
-                if (val) decide(key, val as ActionDecision);
-              }}
-              options={ACTION_OPTIONS.map((a) => ({ value: a, label: a }))}
-            />
-          </Box>
-        );
-      },
-    };
-
-    /* Comment column — same field pattern as the Timesheet submit page's
-       note cell (NoteCellButton): a read-only outlined field that previews
-       the comment's first line, with an edit icon on the right. Clicking
-       it opens the comment dialog (RichTextEditor inside a
-       ConfigFormDialog, the same shell the note dialog uses there).
-       Fixed at 200px — the leftover panel width is absorbed by the
-       trailing Check column instead, so the field stays compact. */
+    /* Comment column — the comment the employee submitted with the
+       timesheet, displayed as read-only text. Managers review it but never
+       edit it; long comments truncate to one line and the tooltip shows the
+       full text. */
     const commentColumn: Column<PanelRow> = {
       id: 'comment',
       label: 'Comment',
@@ -357,38 +504,18 @@ const TimesheetApprovals = () => {
       sortable: false,
       filterable: false,
       format: (_v, row) => {
-        const key = rowKey(row);
-        const preview = commentPreview(commentDrafts[key] ?? String(row.comment ?? ''));
-        const initial = commentDrafts[key] ?? String(row.comment ?? '');
+        const comment = String(row.comment ?? '').trim();
+        if (!comment || comment === '—') {
+          return (
+            <Typography variant='body2' color='text.secondary'>
+              —
+            </Typography>
+          );
+        }
         return (
-          <Box
-            onClick={(e: ReactMouseEvent) => {
-              e.stopPropagation();
-              openComment(key, initial);
-            }}
-          >
-            <Tooltip
-              title='Click to add or view the comment — the comment box will open.'
-              placement='top'
-            >
-              <TextField
-                size='small'
-                variant='outlined'
-                fullWidth
-                value={preview}
-                placeholder='Add comment'
-                icon={<EditIcon sx={{ fontSize: '1rem', color: '#616161' }} />}
-                iconAlignment='right'
-                inputProps={{ readOnly: true }}
-                sx={{
-                  '& .MuiOutlinedInput-input': {
-                    cursor: 'pointer',
-                    textOverflow: 'ellipsis',
-                  },
-                }}
-              />
-            </Tooltip>
-          </Box>
+          <Typography variant='body2' color='text.primary' noWrap sx={{ display: 'block' }}>
+            {comment}
+          </Typography>
         );
       },
     };
@@ -424,14 +551,15 @@ const TimesheetApprovals = () => {
       },
     };
 
-    /* Timesheet Approval: the full manager-review header set the user asked
-       for — checkbox, Emp Id … Time-Off Hours, searchable Action, Comment,
-       and the Check (eye) column. */
-    if (activeTab.withActionDecision) {
+    /* Timesheet Approval: the manager-review header set the user asked
+       for — checkbox, Emp Id … Time-Off Hours, read-only Comment, and the
+       Check (eye) column. Decisions happen through the toolbar's bulk
+       Approve / Reject actions driven by the checkbox selection. */
+    if (activeTab.withManagerReview) {
       const dataCols = activeTab.columns
         .filter((c) => c.id !== 'status' && c.id !== 'comment')
         .map(toColumn);
-      return [selectColumn, ...dataCols, actionColumn, commentColumn, checkColumn];
+      return [selectColumn, ...dataCols, commentColumn, checkColumn];
     }
 
     /* Other approval types: their data columns + icon-based quick actions.
@@ -475,7 +603,7 @@ const TimesheetApprovals = () => {
               <Tooltip title='Reject' placement='top'>
                 <IconButton
                   size='small'
-                  onClick={() => decide(key, 'Reject')}
+                  onClick={() => openRejectDialog([key])}
                   sx={{ color: '#d32f2f' }}
                 >
                   <CancelIcon sx={{ fontSize: 18 }} />
@@ -486,17 +614,7 @@ const TimesheetApprovals = () => {
         },
       },
     ];
-  }, [
-    activeTab,
-    selected,
-    decisions,
-    pendingData,
-    decide,
-    toggleSelect,
-    toggleSelectAll,
-    commentDrafts,
-    openComment,
-  ]);
+  }, [activeTab, selected, pendingData, decide, toggleSelect, toggleSelectAll, openRejectDialog]);
 
   const historyColumns: Column<PanelRow>[] = useMemo(
     () => [
@@ -538,6 +656,16 @@ const TimesheetApprovals = () => {
     ],
     [activeTab],
   );
+
+  const rejectSingleLabel = (): string | null => {
+    if (!rejectTargets || rejectTargets.length !== 1) return null;
+    const target = pendingData.find((r) => rowKey(r) === rejectTargets[0]);
+    if (!target) return null;
+    const employee = String(target.employee ?? '');
+    const period = String(target.period ?? '');
+    const label = [employee, period].filter(Boolean).join(' — ');
+    return label || null;
+  };
 
   const pendingConfig: TableConfig = {
     title: activeTab.panelTitle,
@@ -593,43 +721,15 @@ const TimesheetApprovals = () => {
              gaps) and the table fills the panel edge-to-edge — it only
              scrolls horizontally when the declared widths don't fit. */
           fixedLayout
-          /* Decisions happen in-cell (Action/Comment) — clicking a row must
-             not highlight it or drive the toolbar. */
+          /* Decisions happen from the toolbar (driven by the checkbox
+             selection) — clicking a row must not highlight it or drive
+             the toolbar. */
           disableRowSelection
           enableNewButton={false}
           enableEditButton={false}
           enableDeleteButton={false}
           enableSuccessMessage={false}
-          toolbarExtra={
-            pendingData.length > 0 ? (
-              <Stack direction='row' spacing={1} alignItems='center'>
-                <Button
-                  size='small'
-                  variant='contained'
-                  startIcon={<CheckCircleOutlineIcon />}
-                  sx={{
-                    textTransform: 'none',
-                    bgcolor: '#008a00',
-                    '&:hover': { bgcolor: '#008a00' },
-                  }}
-                  label='Approve All'
-                  onClick={() => decideAll('Approve')}
-                />
-                <Button
-                  size='small'
-                  variant='contained'
-                  startIcon={<CancelIcon />}
-                  sx={{
-                    textTransform: 'none',
-                    bgcolor: '#d32f2f',
-                    '&:hover': { bgcolor: '#d32f2f' },
-                  }}
-                  label='Reject All'
-                  onClick={() => decideAll('Reject')}
-                />
-              </Stack>
-            ) : undefined
-          }
+          toolbarExtra={pendingData.length > 0 ? renderPendingActions() : undefined}
         />
 
         <GenericPanel
@@ -651,21 +751,70 @@ const TimesheetApprovals = () => {
         />
       </Box>
 
+      {/* "Reject" dialog — same shell as the Cancel Time-Off dialog on the
+          Leave dashboard: a required cancellation reason (RichTextEditor)
+          captured before the rejection is applied. Opened by the toolbar's
+          Reject / Reject All buttons and the per-row Reject icon. */}
+      <ConfigFormDialog
+        open={Boolean(rejectTargets)}
+        onClose={closeRejectDialog}
+        onSubmit={confirmReject}
+        isEdit={false}
+        icon={<CancelIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#dc2626'
+        title='Timesheet'
+        newTitle={
+          rejectTargets && rejectTargets.length > 1 ? 'Reject Timesheets' : 'Reject Timesheet'
+        }
+        subtitle={
+          rejectTargets && rejectTargets.length > 1
+            ? `Provide a reason for rejecting these ${rejectTargets.length} timesheet requests`
+            : 'Provide a reason for rejecting this timesheet request'
+        }
+        submitLabel='Submit'
+        submitColor='#dc2626'
+        maxWidth='sm'
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          {rejectSingleLabel() && (
+            <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+              {rejectSingleLabel()}
+            </Typography>
+          )}
+          <Box onBlur={() => setRejectTouched(true)} sx={{ borderRadius: 1 }}>
+            <RichTextEditor
+              value={{ segments: parseRichText(rejectReason).segments }}
+              onChange={(value) => setRejectReason(serializeRichText(value.segments))}
+              showFooterActions={false}
+              title='Rejection Reason'
+              required
+              error={Boolean(reqError(rejectTouched, validateRejectRequired().rejectReason))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(rejectTouched, validateRejectRequired().rejectReason)
+                  ? '#d32f2f'
+                  : 'text.secondary',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+              }}
+            >
+              {reqError(rejectTouched, validateRejectRequired().rejectReason) ||
+                'Please provide a reason for rejecting this timesheet request'}
+            </Typography>
+          </Box>
+        </Box>
+      </ConfigFormDialog>
+
       {/* Read-only view of a submitted timesheet (opened by the eye icon
-          in the Timesheet Approval table). Decisions are made in the table. */}
+          in the Timesheet Approval table). Decisions are made from the
+          toolbar (Approve All / Reject All). */}
       <TimesheetViewDialog
         open={!!viewing}
         onClose={() => setViewing(null)}
         detail={viewing?.detail ?? null}
-      />
-
-      {/* Comment editor (opened by the Comment field) — same dialog shell
-          the Timesheet submit page uses for its note field. */}
-      <CommentDialog
-        open={!!commentRow}
-        draft={commentRow?.draft ?? ''}
-        onClose={closeComment}
-        onDraftChange={handleCommentDraftChange}
       />
     </Box>
   );

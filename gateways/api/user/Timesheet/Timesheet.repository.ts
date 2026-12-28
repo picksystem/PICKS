@@ -39,14 +39,39 @@ export class TimesheetRepository extends BaseRepository<
     });
   }
 
-  /** The user's submitted / approved / rejected sheets, newest first. */
-  async findApprovalHistory(userId: number): Promise<Timesheet[]> {
+  /** Every sheet of the user from `fromWeekStart` onward (lines included),
+   *  oldest first — the scan behind the missed-entry ranges. */
+  async findByUserFrom(
+    userId: number,
+    fromWeekStart: string,
+  ): Promise<(Timesheet & { lines: TimesheetLine[] })[]> {
+    return this.prisma.timesheet.findMany({
+      where: { userId, weekStart: { gte: fromWeekStart } },
+      include: { lines: true },
+      orderBy: { weekStart: 'asc' },
+    });
+  }
+
+  /** The user's submitted / approved / rejected sheets, newest first — the
+   *  manager-review queue. Lines are included so the approval table and
+   *  view dialog render straight from this one fetch. */
+  async findApprovalHistory(userId: number): Promise<(Timesheet & { lines: TimesheetLine[] })[]> {
     return this.prisma.timesheet.findMany({
       where: {
         userId,
         status: { in: ['pending', 'submitted', 'approved', 'rejected'] },
       },
+      include: { lines: true },
       orderBy: { submittedAt: 'desc' },
+    });
+  }
+
+  /** Every active user's name + employee id in one fetch — the approval
+   *  queue keys sheets on their numeric ownerId and the table shows names. */
+  async findUsers(): Promise<{ id: number; name: string; employeeId: string | null }[]> {
+    return this.prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, employeeId: true },
     });
   }
 
@@ -152,6 +177,14 @@ export class TimesheetRepository extends BaseRepository<
     return this.prisma.timesheetLine.delete({ where: { id: lineId } });
   }
 
+  /** The sheet by its id (manager approval actions) — null when absent. */
+  async findSheetById(sheetId: string): Promise<Timesheet | null> {
+    return this.prisma.timesheet.findUnique({
+      where: { id: sheetId },
+      include: { lines: true },
+    });
+  }
+
   async updateSheet(
     timesheetId: string,
     data: {
@@ -163,6 +196,11 @@ export class TimesheetRepository extends BaseRepository<
       nonBillableHours?: number;
       submittedAt?: Date | null;
       submittedBy?: string | null;
+      approvedAt?: Date | null;
+      approvedBy?: string | null;
+      rejectedAt?: Date | null;
+      rejectedBy?: string | null;
+      rejectionReason?: string | null;
     },
   ): Promise<Timesheet> {
     return this.prisma.timesheet.update({ where: { id: timesheetId }, data });

@@ -56,6 +56,7 @@ import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import EventBusyIcon from '@mui/icons-material/EventBusy';
 import PercentIcon from '@mui/icons-material/Percent';
 import UndoIcon from '@mui/icons-material/Undo';
+import SendIcon from '@mui/icons-material/Send';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import SupervisorAccountIcon from '@mui/icons-material/SupervisorAccount';
 import CorporateFareIcon from '@mui/icons-material/CorporateFare';
@@ -88,9 +89,7 @@ import {
   parseRichText,
   serializeRichText,
 } from '../Configuration/shared/RichTextEditor';
-import {
-  ConfigFormDialog,
-} from '../Configuration/dialogs/ConfigDialogs/ConfigDialogs';
+import { ConfigFormDialog } from '../Configuration/dialogs/ConfigDialogs/ConfigDialogs';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import { useStyles } from './styles';
@@ -103,6 +102,11 @@ import {
   bandFridayFromBandStart,
   isApiMonday,
 } from './timesheetWeeks';
+import {
+  missingFieldsForLine,
+  REQUIRED_LINE_FIELDS,
+  type RequiredLineField,
+} from './lineValidation';
 import CreateLeaveModal, {
   AppliedLeave,
   KNOWN_LEAVE_TYPES,
@@ -1383,6 +1387,7 @@ const MobileLineCard = ({
   classes,
   cx,
   limitExceeded,
+  lineErrors,
 }: {
   line: TimesheetLine;
   week: DayEntry[];
@@ -1399,10 +1404,14 @@ const MobileLineCard = ({
   classes: ReturnType<typeof useStyles>['classes'];
   cx: ReturnType<typeof useStyles>['cx'];
   limitExceeded: Set<string>;
+  /** Required-field gaps for the card's line (empty when the latch is off). */
+  lineErrors: Record<string, RequiredLineField[]>;
 }) => {
   const lineTotal = week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
   const lineStatus = line.status;
   const isLocked = sheetLockedForEdit;
+  const missing = lineErrors[line.id];
+  const fieldErr = (f: RequiredLineField) => missing?.includes(f) ?? false;
   return (
     <Box className={classes.mobileLineCard}>
       {/* ── head: checkbox + status · client / task · total ── */}
@@ -1452,6 +1461,7 @@ const MobileLineCard = ({
             value={line.client}
             onChange={(client) => updateLine(line.id, { client })}
             disabled={isLocked}
+            error={fieldErr('client')}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1460,6 +1470,7 @@ const MobileLineCard = ({
             value={line.project ?? ''}
             onChange={(project) => updateLine(line.id, { project })}
             disabled={isLocked}
+            error={fieldErr('project')}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1470,6 +1481,7 @@ const MobileLineCard = ({
             options={taskOptions}
             onChange={(task) => updateLine(line.id, { task })}
             disabled={isLocked}
+            error={fieldErr('task')}
           />
         </Box>
         <Box className={classes.mobileFieldStack}>
@@ -1691,6 +1703,30 @@ const Timesheet = () => {
     return d && d.lines.length > 0 ? d.lines : [createNewLine()];
   });
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  /* Latches on after a Save/Submit attempt: every incomplete line — even a
+     blank starter row, since one is required to submit — lights up red. */
+  const [showLineErrors, setShowLineErrors] = useState(false);
+  /* Required-field gaps per line id, computed only once the latch is on. */
+  const lineErrors = useMemo(() => {
+    if (!showLineErrors) return {} as Record<string, RequiredLineField[]>;
+    const out: Record<string, RequiredLineField[]> = {};
+    lines.forEach((l) => {
+      const missing = missingFieldsForLine(l);
+      if (missing.length > 0) out[l.id] = missing;
+    });
+    return out;
+  }, [showLineErrors, lines]);
+  /* Which mandatory fields are missing anywhere on the sheet (in display
+     order), for the "missing fields" warning bar — empty while the latch is
+     off, or once every line is complete. */
+  const missingFieldLabels = useMemo(() => {
+    if (!showLineErrors) return [] as string[];
+    const found = new Set<RequiredLineField>();
+    lines.forEach((l) => missingFieldsForLine(l).forEach((f) => found.add(f)));
+    return REQUIRED_LINE_FIELDS.filter((f) => found.has(f)).map(
+      (f) => f.charAt(0).toUpperCase() + f.slice(1),
+    );
+  }, [showLineErrors, lines]);
   /* Pending line deletion awaiting the confirmation dialog: the label is
      shown in the dialog body and the action runs only after "Delete" */
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -1936,10 +1972,12 @@ const Timesheet = () => {
     /* One compact external note recording what the row is for. */
     const when =
       leave.startDate === leave.endDate ? leave.startDate : `${leave.startDate} – ${leave.endDate}`;
+    /* Leave has no real client / project — the mandatory-field rule is
+       uniform, so a leave row stores a "—" placeholder to read as complete. */
     const line: TimesheetLine = {
       id: `line-leave-${Date.now()}`,
-      client: '',
-      project: '',
+      client: '—',
+      project: '—',
       task: leave.leaveType,
       externalNote: `Leave: ${leave.leaveType} (${when})`,
       internalNote: leave.reason ?? '',
@@ -2368,12 +2406,16 @@ const Timesheet = () => {
   /* "Save" persists the whole week (all local edits) to the API — the sheet
      moves to pending (saved, awaiting review). Unfilled scratch rows (no
      client and no task) are dropped — the server requires both. */
+  /* A line missing any mandatory field (client / project / task) latches the
+     red borders on its inputs and shows the "missing fields" warning bar — no
+     toast, matching the day-hours limit errors. */
   const handleSave = () => {
-    const filled = lines.filter((l) => l.client.trim() !== '' || l.task.trim() !== '');
-    if (filled.length === 0) {
-      notify.info('Nothing to save yet — fill in a line (client + task) first');
+    if (lines.some((l) => missingFieldsForLine(l).length > 0)) {
+      setShowLineErrors(true);
       return;
     }
+    setShowLineErrors(false);
+    const filled = lines;
     const payload: ISaveTimesheetInput = {
       weekStart,
       status: 'draft' as ITimesheetStatus,
@@ -2396,14 +2438,21 @@ const Timesheet = () => {
   /* "Submit" moves the week's sheet to Submitted (in the approval queue).
      A week that was never Saved has no server row yet (GET only synthesizes
      one in memory), so the filled lines are persisted first and the submit
-     only runs after that save succeeds. */
-  const handleSubmit = () => {
-    const filled = lines.filter((l) => l.client.trim() !== '' || l.task.trim() !== '');
-    if (filled.length === 0) {
-      notify.error('Nothing to submit yet — fill in a line (client + task) first');
+     only runs after that save succeeds. attemptSubmit is the footer button's
+     handler: it validates the lines first and only opens the confirm dialog
+     when every line is complete — incomplete lines light up red instead. */
+  const attemptSubmit = () => {
+    if (lines.some((l) => missingFieldsForLine(l).length > 0)) {
+      setShowLineErrors(true);
       return;
     }
+    setShowLineErrors(false);
+    setSubmitModalOpen(true);
+  };
+
+  const handleSubmit = () => {
     setSubmitModalOpen(false);
+    const filled = lines;
     const payload: ISaveTimesheetInput = {
       weekStart,
       status: 'pending' as ITimesheetStatus,
@@ -2822,6 +2871,32 @@ const Timesheet = () => {
             </Box>
           )}
 
+          {/* ── Missing required-fields warning bar (after a Save/Submit
+                 attempt latches the errors, names the fields that are still
+                 empty somewhere on the sheet) ─────────────────────── */}
+          {missingFieldLabels.length > 0 && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 2,
+                py: 1,
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '8px',
+                color: '#b91c1c',
+                fontSize: '0.875rem',
+                fontWeight: 500,
+                mb: 1.5,
+              }}
+            >
+              <Typography variant='body2' sx={{ color: '#b91c1c', fontWeight: 500 }}>
+                Missing required field(s): {missingFieldLabels.join(', ')}. Please fill them in.
+              </Typography>
+            </Box>
+          )}
+
           {/* ── 24h limit warning bar ─────────────────────────── */}
           {totals.limitExceeded.size > 0 && (
             <Box
@@ -2883,6 +2958,7 @@ const Timesheet = () => {
                     classes={classes}
                     cx={cx}
                     limitExceeded={totals.limitExceeded}
+                    lineErrors={lineErrors}
                   />
                 ))}
 
@@ -2986,6 +3062,8 @@ const Timesheet = () => {
                         0,
                       );
                       const isLocked = sheetLockedForEdit;
+                      const missing = lineErrors[line.id];
+                      const fieldErr = (f: RequiredLineField) => missing?.includes(f) ?? false;
                       return (
                         <React.Fragment key={line.id}>
                           <TableRow className={classes.dataRow}>
@@ -3004,6 +3082,7 @@ const Timesheet = () => {
                                 value={line.client}
                                 onChange={(client) => updateLine(line.id, { client })}
                                 disabled={isLocked}
+                                error={fieldErr('client')}
                               />
                             </TableCell>
                             <TableCell className={cx(classes.cellSelect, classes.cellField)}>
@@ -3011,6 +3090,7 @@ const Timesheet = () => {
                                 value={line.project ?? ''}
                                 onChange={(project) => updateLine(line.id, { project })}
                                 disabled={isLocked}
+                                error={fieldErr('project')}
                               />
                             </TableCell>
                             <TableCell className={cx(classes.cellSelect, classes.cellField)}>
@@ -3020,6 +3100,7 @@ const Timesheet = () => {
                                 options={taskOptions}
                                 onChange={(task) => updateLine(line.id, { task })}
                                 disabled={isLocked}
+                                error={fieldErr('task')}
                               />
                             </TableCell>
                             <TableCell className={cx(classes.noteCell, classes.cellField)}>
@@ -3477,46 +3558,40 @@ const Timesheet = () => {
             <Button
               variant='contained'
               label='Submit'
-              onClick={() => setSubmitModalOpen(true)}
+              onClick={attemptSubmit}
               sx={showCards ? { width: '100%' } : undefined}
             />
           </>
         )}
       </Stack>
 
-      {/* ── Submit confirmation modal ── */}
-      <Modal
+      {/* ── Submit confirmation dialog (ConfigFormDialog, matching the
+          "Add Approved Estimate" dialog pattern) ── */}
+      <ConfigFormDialog
         open={submitModalOpen}
         onClose={() => setSubmitModalOpen(false)}
-        title='Confirm'
-        maxWidth='xs'
-        footer={
-          <Stack
-            direction='row'
-            spacing={1}
-            justifyContent='center'
-            className={classes.modalFooter}
-          >
-            <Button
-              variant='contained'
-              color='error'
-              size='small'
-              label='Submit'
-              onClick={handleSubmit}
-            />
-            <Button
-              variant='outlined'
-              size='small'
-              label='Cancel'
-              onClick={() => setSubmitModalOpen(false)}
-            />
-          </Stack>
-        }
+        onSubmit={handleSubmit}
+        isEdit={false}
+        icon={<SendIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent={APPROVED_ESTIMATES_ACCENT}
+        title='Timesheet'
+        newTitle='Submit Timesheet'
+        subtitle='Send this timesheet for approval'
+        submitLabel='Submit'
+        submitDisabled={false}
+        maxWidth='sm'
       >
-        <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
-          Are you sure you want to submit?
-        </Typography>
-      </Modal>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <Typography variant='body2' color='text.secondary' sx={{ textAlign: 'center' }}>
+            Are you sure you want to submit the timesheet for{' '}
+            <Typography component='span' fontWeight={700} color='text.primary' variant='body2'>
+              {weekRangeLabel}
+            </Typography>
+            ? It will be sent to your approver for review, and you will need to withdraw it before
+            making further changes.
+          </Typography>
+        </Box>
+      </ConfigFormDialog>
 
       {/* ── Withdraw comment dialog (ConfigFormDialog + RichTextEditor, matching
           the ApprovedEstimateFormDialog pattern) ── */}

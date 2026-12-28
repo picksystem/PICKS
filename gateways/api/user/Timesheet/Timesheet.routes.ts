@@ -12,6 +12,9 @@ const router = Router();
 
 router.get('/', controller.get);
 router.get('/approvals', controller.approvalHistory);
+router.post('/approvals/:id/approve', controller.approve);
+router.post('/approvals/:id/reject', controller.reject);
+router.get('/missed-entries', controller.missedEntries);
 router.post('/lines', controller.addLine);
 router.post('/withdraw', controller.withdraw);
 router.post('/save', controller.save);

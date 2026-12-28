@@ -63,6 +63,15 @@ const panelButtonSx = {
   '&:hover': { bgcolor: '#2d5ebb' },
 };
 
+/* Select-all checkbox in the Leave Approval Request table header — the header
+   band is navy, so the checkbox is white to stay visible there. */
+const headerCheckboxSx = {
+  p: 0,
+  color: '#fff',
+  '&.Mui-checked': { color: '#fff' },
+  '&.MuiCheckbox-indeterminate': { color: '#fff' },
+};
+
 /* The card row is built from the canonical leave-type list (from
    CreateLeaveModal, so both surfaces share one source) — 0/0 when the API
    has no stored balance row for a type — plus any extra types the API
@@ -219,12 +228,9 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const [editRemarks, setEditRemarks] = useState('');
   const [editTarget, setEditTarget] = useState<ILeaveRequest | null>(null);
   const [historySelectedId, setHistorySelectedId] = useState<string | null>(null);
-  /* Multi-select for the approval request table: controlled Set of checked row ids. */
+  /* Multi-select for the approval request table: controlled Set of checked row ids.
+     Only the checkbox column toggles this — clicking a row does not select it. */
   const [selectedRequestIds, setSelectedRequestIds] = useState<Set<string>>(new Set());
-  /* Drive the panel's selected-row toolbar: true when at least one checkbox is checked. */
-  const requestSelectedId = selectedRequestIds.size > 0
-    ? [...selectedRequestIds][0]
-    : null;
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [], refetch: refetchRequests } = useGetLeaveRequestsQuery();
@@ -455,6 +461,21 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
     );
   };
 
+  /* Select-all state is derived from the listed (submitted) requests:
+     all checked → checked, some checked → indeterminate. */
+  const selectedRequestCount = requestRows.reduce(
+    (n, r) => n + (selectedRequestIds.has(r.id) ? 1 : 0),
+    0,
+  );
+  const allRequestsSelected = requestRows.length > 0 && selectedRequestCount === requestRows.length;
+  const someRequestsSelected = selectedRequestCount > 0 && !allRequestsSelected;
+
+  /* Header "Select All" checkbox: checks every listed request, or clears them
+     all when every listed request is already checked. */
+  const toggleSelectAllRequests = () => {
+    setSelectedRequestIds(allRequestsSelected ? new Set() : new Set(requestRows.map((r) => r.id)));
+  };
+
   const requestColumns: Column<PanelRow>[] = [
     {
       id: 'checkbox',
@@ -462,12 +483,25 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
       minWidth: 50,
       sortable: false,
       filterable: false,
+      header: (
+        <Checkbox
+          size='small'
+          slotProps={{ input: { 'aria-label': 'Select all leave requests' } }}
+          checked={allRequestsSelected}
+          indeterminate={someRequestsSelected}
+          onChange={toggleSelectAllRequests}
+          sx={headerCheckboxSx}
+        />
+      ),
       format: (_v, row) => {
         const id = String(row.id ?? '');
         const checked = selectedRequestIds.has(id);
         return (
           <Checkbox
             size='small'
+            slotProps={{
+              input: { 'aria-label': `Select leave request for ${String(row.employee ?? '')}` },
+            }}
             checked={checked}
             onClick={(e) => e.stopPropagation()}
             onChange={(e) => {
@@ -738,6 +772,9 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
           customColumns={requestColumns}
           variant='plain'
           plainAsSection
+          /* A request is selected only via its checkbox — clicking a row must
+             not highlight it or drive the panel toolbar. */
+          disableRowSelection
           enableNewButton={false}
           enableEditButton={false}
           enableDeleteButton={false}
@@ -766,74 +803,6 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
               />
             </Stack>
           }
-          selectedToolbarExtra={() => {
-            const count = selectedRequestIds.size;
-            return (
-              <Stack direction='row' spacing={1}>
-                {count === 1 ? (
-                  <>
-                    <Button
-                      size='small'
-                      variant='contained'
-                      startIcon={<CheckCircleOutlineIcon />}
-                      sx={panelButtonSx}
-                      label='Approve'
-                      onClick={() => notify.info('Approvals are handled by your manager')}
-                    />
-                    <Button
-                      size='small'
-                      variant='contained'
-                      startIcon={<CancelIcon />}
-                      sx={{
-                        textTransform: 'none',
-                        bgcolor: '#d32f2f',
-                        '&:hover': { bgcolor: '#d32f2f' },
-                      }}
-                      label='Reject'
-                      onClick={() => notify.info('Rejections are handled by your manager')}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      size='small'
-                      variant='contained'
-                      startIcon={<CheckCircleOutlineIcon />}
-                      sx={panelButtonSx}
-                      label={`Approve All (${count})`}
-                      onClick={() => notify.info('Approvals are handled by your manager')}
-                    />
-                    <Button
-                      size='small'
-                      variant='contained'
-                      startIcon={<CancelIcon />}
-                      sx={{
-                        textTransform: 'none',
-                        bgcolor: '#d32f2f',
-                        '&:hover': { bgcolor: '#d32f2f' },
-                      }}
-                      label={`Reject All (${count})`}
-                      onClick={() => notify.info('Rejections are handled by your manager')}
-                    />
-                  </>
-                )}
-                <Button
-                  size='small'
-                  variant='outlined'
-                  startIcon={<ClearIcon />}
-                  onClick={() => setSelectedRequestIds(new Set())}
-                  sx={{
-                    textTransform: 'none',
-                    borderColor: '#2d5ebb',
-                    color: '#2d5ebb',
-                    '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
-                  }}
-                >
-                  Clear
-                </Button>
-              </Stack>
-            );
-          }}
         />
 
         <GenericPanel

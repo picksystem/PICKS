@@ -69,12 +69,50 @@ export interface ITimesheetWeekParams {
 
 export interface ITimesheetApprovalHistoryItem {
   id: string;
+  /** Monday of the week, "YYYY-MM-DD" */
+  weekStart: string;
   /** "09 Nov 2026  -  15 Nov 2026" */
   period: string;
   status: ITimesheetStatus;
   submittedOn: string;
   submittedBy: string;
   approvedBy: string;
+  /** The sheet owner's identity for the queue's Employee / Emp Id columns. */
+  ownerName: string;
+  ownerEmployeeId: string;
+  /** Present when the sheet is rejected — who decided and the reason. */
+  rejectedBy: string | null;
+  rejectionReason: string | null;
+  /* Manager-review queue extras — the sheet's hours, notes, and lines so the
+     approvals table and view dialog render from this one fetch. */
+  totalHours: number;
+  billableHours: number;
+  nonBillableHours: number;
+  externalNote: string | null;
+  internalNote: string | null;
+  lines: ITimesheetLine[];
+}
+
+/** One range of consecutive weeks whose timesheet was never filed
+ *  (GET /api/user/timesheet/missed-entries) — feeds the "My Action" card. */
+export interface IMissedTimesheetEntry {
+  id: string;
+  /** "missed" = no timesheet filed; "draft" = hours logged but not submitted */
+  kind: 'missed' | 'draft';
+  /** e.g. "Missed Timesheet Entry" */
+  title: string;
+  /** e.g. "(03 Oct 2026 to 30 Oct 2026)" — the Saturday–Friday band */
+  subtitle: string;
+  /** Monday of the first missed week, "YYYY-MM-DD" */
+  weekStart: string;
+  /** Monday of the last missed week, "YYYY-MM-DD" */
+  weekEnd: string;
+  /** How many consecutive weeks the range covers */
+  weekCount: number;
+  /** Missed working days in the range */
+  dayCount: number;
+  /** Hours that should have been logged (8h × dayCount) */
+  expectedHours: number;
 }
 
 /** Payload for POST /api/user/timesheet/save */
@@ -115,6 +153,22 @@ export interface IUpdateTimesheetLineInput extends Partial<ISaveTimesheetLineInp
 /** Payload for POST /api/user/timesheet/withdraw */
 export interface IWithdrawTimesheetInput {
   comment?: string | null;
+}
+
+/** Payload for POST /api/user/timesheet/approvals/:id/reject */
+export interface IRejectTimesheetInput {
+  id: string;
+  reason: string;
+}
+
+/** Result of a manager decision (POST /approvals/:id/approve | reject) */
+export interface ITimesheetDecisionResult {
+  id: string;
+  weekStart: string;
+  status: ITimesheetStatus;
+  decidedBy: string;
+  decidedAt: string;
+  rejectionReason: string | null;
 }
 
 /** Response envelope used across the user API */
