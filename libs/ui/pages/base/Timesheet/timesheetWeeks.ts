@@ -37,6 +37,16 @@ export const isApiMonday = (iso: string): boolean => {
 export const apiMondayFromUrlWeekStart = (urlWeekStart: string): string =>
   isApiMonday(urlWeekStart) ? urlWeekStart : apiWeekMondayFromBandStart(urlWeekStart);
 
+/**
+ * The calendar date an API week's (Monday-anchored) day-key lands on, under
+ * the "band owns its weekend" rule the submit page stores with: monday…friday
+ * sit on the week's own Mon–Fri, while saturday/sunday — entered in the
+ * owning band's Sat/Sun cells two days EARLIER — map back onto that band's
+ * Sat/Sun (the week's Monday minus 2 / minus 1). `dayKeyIndex` is the index
+ * into [monday, tuesday, …, saturday, sunday]. */
+export const apiWeekDayDate = (apiMonday: string, dayKeyIndex: number): string =>
+  dayKeyIndex <= 4 ? addDaysIso(apiMonday, dayKeyIndex) : addDaysIso(apiMonday, dayKeyIndex - 7);
+
 /** "YYYY-MM-DD" ISO string from a local Date (no timezone shifting). */
 export const toIsoDate = (d: Date): string => {
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -45,13 +55,14 @@ export const toIsoDate = (d: Date): string => {
 };
 
 /**
- *  The API week's Monday + band Saturday for a calendar day: Sat → 5 days back
- *  to the band's Saturday, Sun → 6 days back, Mon–Fri → their band's
- *  Saturday. Returns `{ monday, bandStart }` ISO strings. */
+ *  The API week's Monday + band Saturday for a calendar day, under the
+ *  "band owns its weekend" rule: Sat and Sun OPEN their band (no back-jump),
+ *  and Mon–Fri reach back to that band's Saturday (their Monday minus 2).
+ *  Returns `{ monday, bandStart }` ISO strings. */
 export const apiWeekForDate = (d: Date): { monday: string; bandStart: string } => {
   const w = d.getDay();
-  const diff = w === 0 ? -6 : w === 6 ? -5 : 1 - w;
-  const date = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diff);
-  const monday = toIsoDate(date);
-  return { monday, bandStart: addDaysIso(monday, -2) };
+  const diff = w === 6 ? 0 : w + 1;
+  const date = new Date(d.getFullYear(), d.getMonth(), d.getDate() - diff);
+  const bandStart = toIsoDate(date);
+  return { bandStart, monday: addDaysIso(bandStart, 2) };
 };

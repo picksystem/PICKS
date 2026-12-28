@@ -29,6 +29,7 @@ import dayjs from 'dayjs';
 import CreateLeaveModal from './CreateLeaveModal';
 import {
   addDaysIso,
+  apiWeekDayDate,
   apiWeekForDate,
   bandFridayFromBandStart,
   toIsoDate,
@@ -136,10 +137,11 @@ const TimesheetDashboard = () => {
     const gridStartSat = new Date(year, monthIndex, 1 - satIndex);
     const numRows = Math.ceil((satIndex + daysInMonth) / 7);
 
-    /* Each row (Sat…Fri) spans TWO API (Monday) weeks: the row's Sat/Sun days
-       belong to the week starting 7 days before this row's Monday, and the
-       row's Mon–Fri days to the week starting on this row's Monday. Collect
-       both per row and dedupe, then fetch each. */
+    /* Each Saturday→Friday display row is driven by ONE API week — the week
+       whose Monday falls in that row. The row's Sat/Sun cells read that same
+       week's saturday/sunday fields (the "band owns its weekend" rule the
+       submit page's Sat/Sun columns follow), so only the row's own Monday
+       needs fetching — no previous-week request. */
     const iso = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const needed = new Set<string>();
@@ -148,9 +150,6 @@ const TimesheetDashboard = () => {
       satDate.setDate(satDate.getDate() + r * 7);
       const rowMonday = new Date(satDate);
       rowMonday.setDate(rowMonday.getDate() + 2); // row's Monday
-      const prevMonday = new Date(rowMonday);
-      prevMonday.setDate(prevMonday.getDate() - 7);
-      needed.add(iso(prevMonday));
       needed.add(iso(rowMonday));
     }
 
@@ -189,11 +188,11 @@ const TimesheetDashboard = () => {
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  /* UTC-safe day math: `new Date(weekStart)` is UTC midnight, so
-                     any local-time arithmetic (setDate/getDate) would shift the
-                     day by the timezone offset and stamp the hours on the wrong
-                     date. addDaysIso keeps the calendar date exact. */
-                  const key = addDaysIso(weekStart, di);
+                  /* monday…friday land on the week's own Mon–Fri; the week's
+                     saturday/sunday hours — entered in the owning band's
+                     Sat/Sun cells two days earlier — map back onto that
+                     band's Sat/Sun (Monday − 2 / − 1). */
+                  const key = apiWeekDayDate(weekStart, di);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }
@@ -360,7 +359,7 @@ const TimesheetDashboard = () => {
 
   /* The display band (Saturday → Friday) that contains the given date, as the
      two URL params the submit page expects: ?weekStart=<Sat>&weekEnd=<Fri>.
-     Saturday/Sunday click into the band that just ended. */
+     Saturday/Sunday open their own band ("band owns its weekend"). */
   const weekUrlFor = (d: Date): string => {
     const { bandStart } = apiWeekForDate(d);
     return `${submitPath}?weekStart=${bandStart}&weekEnd=${bandFridayFromBandStart(bandStart)}`;

@@ -32,7 +32,12 @@ import {
 } from '../Configuration/shared/RichTextEditor';
 import { STATUS_BY_MONTH } from '../TimesheetDashboard/data/timesheetDashboard.data';
 import CreateLeaveModal from '../TimesheetDashboard/CreateLeaveModal';
-import { addDaysIso, apiWeekForDate, bandFridayFromBandStart, toIsoDate } from '../Timesheet/timesheetWeeks';
+import {
+  apiWeekDayDate,
+  apiWeekForDate,
+  bandFridayFromBandStart,
+  toIsoDate,
+} from '../Timesheet/timesheetWeeks';
 import { useStyles } from './styles';
 import { SearchField } from '../Configuration/shared/SearchField';
 import {
@@ -101,13 +106,14 @@ const TimesheetCalendar = () => {
       const gridStartSat = new Date(y, m, 1 - satIndex);
       const numRows = Math.ceil((satIndex + daysInMonth) / 7);
       for (let r = 0; r < numRows; r++) {
+        /* Each Saturday→Friday display row is driven by the single API week
+           whose Monday falls in the row — the row's Sat/Sun cells read that
+           week's saturday/sunday fields ("band owns its weekend", matching
+           the submit page), so only that Monday is fetched. */
         const satDate = new Date(gridStartSat);
         satDate.setDate(satDate.getDate() + r * 7);
         const rowMonday = new Date(satDate);
-        rowMonday.setDate(rowMonday.getDate() + 2);
-        const prevMonday = new Date(rowMonday);
-        prevMonday.setDate(prevMonday.getDate() - 7);
-        needed.add(iso(prevMonday));
+        rowMonday.setDate(rowMonday.getDate() + 2); // row's Monday
         needed.add(iso(rowMonday));
       }
     });
@@ -138,7 +144,11 @@ const TimesheetCalendar = () => {
               for (let di = 0; di < DAY_KEYS.length; di++) {
                 const h = line.dayValues[DAY_KEYS[di]];
                 if (h && h > 0) {
-                  const key = addDaysIso(weekStart, di);
+                  /* monday…friday land on the week's own Mon–Fri; the week's
+                     saturday/sunday hours — entered in the owning band's
+                     Sat/Sun cells two days earlier — map back onto that
+                     band's Sat/Sun (Monday − 2 / − 1). */
+                  const key = apiWeekDayDate(weekStart, di);
                   hoursMap[key] = (hoursMap[key] || 0) + h;
                   statusesMap[key] = dayStatus;
                 }

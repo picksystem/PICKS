@@ -314,11 +314,14 @@ const DAY_SHORT: Record<string, string> = {
 
 /* Build the 7 day columns in the calendar row's order —
    Sat, Sun, Mon, Tue, Wed, Thu, Fri — for the row that contains the API week
-   that starts on `weekStart` (an ISO "YYYY-MM-DD" Monday). Saturday and
-   Sunday belong to the PREVIOUS API week and are display-only context
-   (hours come from the prevSheet prop below, never edited or saved);
-   Mon–Fri belong to the API week and remain editable. `week` is read by the
-   header, the day cells and the totals — their `key` values stay the
+   that starts on `weekStart` (an ISO "YYYY-MM-DD" Monday). Under the
+   "band owns its weekend" rule the calendar views use, this API week's
+   saturday/sunday day-values are the hours the user types into THIS band's
+   Sat/Sun cells two days earlier (e.g. the Mon 28 Dec week ↔ the Sat 26 /
+   Sun 27 cells) — that is what `apiWeekDayDate` maps back on the calendar.
+   `prevDayValues` is display-only context seeded from the previous sheet;
+   the editable day cells always bind to THIS week's keys. `week` is read by
+   the header, the day cells and the totals — their `key` values stay the
    short weekday keys so nothing else needs to change. */
 const buildWeekFromStart = (
   weekStart: string,
@@ -727,8 +730,11 @@ const CommentsCards = ({
   weekInternalNote: string;
   classes: Record<string, string>;
 }) => {
-  /* Day-column offsets in days from the API Monday (Sat → Fri band; the
-     Sat/Sun columns belong to the previous API week). */
+  /* Day-column offsets in days from the API Monday (Sat → Fri band). Under
+     the "band owns its weekend" rule, this API week's sat/sun values are the
+     hours entered in the owning band's Sat/Sun cells two days EARLIER (the
+     week's Monday minus 2 / minus 1) — the same mapping the calendar views
+     use via apiWeekDayDate. */
   const DAY_OFFSET: Record<string, number> = {
     sat: -2,
     sun: -1,
