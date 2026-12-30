@@ -2478,11 +2478,13 @@ const Timesheet = () => {
       setShowLineErrors(true);
       return;
     }
-    /* Duplicates no longer block the save — they're surfaced via the warning
-       bar + highlighted rows, and only the *creation* of a new duplicate is
-       rejected (see handleDuplicateLine). The server accepts the sheet as-is,
-       so hours keep reaching it even when the sheet still carries an older
-       duplicate pair the user didn't just add. */
+    /* Duplicate Client + Project + Task lines are a validation error — they
+       can't be disambiguated on the server, so they block the save just like
+       missing fields. Merge, change or remove the highlighted rows first. */
+    if (duplicateLineIds.size > 0) {
+      notify.error('Remove the duplicate line(s) before saving');
+      return;
+    }
     setShowLineErrors(false);
     const filled = lines;
     const payload: ISaveTimesheetInput = {
@@ -2515,8 +2517,12 @@ const Timesheet = () => {
       setShowLineErrors(true);
       return;
     }
-    /* Duplicates don't block the submit — the warning bar + highlighted rows
-       advise on them; only *creating* a new duplicate is rejected. */
+    /* Duplicate lines block the submit, as well as the save — same
+       validation, so the confirm dialog only opens on a clean sheet. */
+    if (duplicateLineIds.size > 0) {
+      notify.error('Remove the duplicate line(s) before submitting');
+      return;
+    }
     setShowLineErrors(false);
     setSubmitModalOpen(true);
   };
@@ -2968,9 +2974,9 @@ const Timesheet = () => {
             </Box>
           )}
 
-          {/* ── Duplicate-line warning bar (live, advisory) — flags the
-                 repeated Client + Project + Task rows; it does NOT block
-                 Save/Submit, only creating a *new* duplicate is rejected ── */}
+          {/* ── Duplicate-line validation bar (live, like the 24h limit) —
+                 any repeated Client + Project + Task combination blocks
+                 Save/Submit until the highlighted rows are merged/changed ── */}
           {duplicateLineIds.size > 0 && (
             <Box
               sx={{
@@ -2991,8 +2997,8 @@ const Timesheet = () => {
               <Typography variant='body2' sx={{ color: '#b91c1c', fontWeight: 500 }}>
                 Duplicate line(s): {duplicateLineIds.size} line
                 {duplicateLineIds.size > 1 ? 's' : ''} repeat the same Client + Project + Task.
-                Highlighted in red — you can still save or submit, but consider merging or removing
-                the repeated rows.
+                Merge or remove the highlighted rows — the sheet can't be saved or submitted while
+                they exist.
               </Typography>
             </Box>
           )}
