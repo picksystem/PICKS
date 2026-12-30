@@ -92,18 +92,21 @@ export interface TimesheetApprovalHistoryItemDto {
   lines: TimesheetLineResponseDto[];
 }
 
-/** Why a range is flagged: the week was never filed, or it was saved as a
- *  draft (hours logged, not submitted). */
-export type MissedEntryKind = 'missed' | 'draft';
+/** Why a week is flagged: it was never filed, it was saved as a draft
+ *  (hours logged, not submitted), or its sheet was rejected (must be
+ *  re-worked). */
+export type MissedEntryKind = 'missed' | 'draft' | 'rejected';
 
-/** One missed/draft-entry WEEK returned to the frontend (one entry per
- *  flagged week — consecutive weeks are never merged into a range). */
+/** One flagged WEEK returned to the frontend (one entry per flagged week —
+ *  consecutive weeks are never merged into a range). */
 export interface MissedEntryResponseDto {
   id: string;
   /** "missed" — no sheet, no lines, or zero hours; "draft" — hours logged
-   *  but the sheet was not submitted. */
+   *  but the sheet was not submitted; "rejected" — the sheet was rejected
+   *  and must be re-worked. */
   kind: MissedEntryKind;
-  /** e.g. "Missed Timesheet Entry" / "Draft Timesheet Entry" */
+  /** e.g. "Missed Timesheet Entry" / "Draft Timesheet Entry" /
+   *  "Rejected Timesheet Entry" */
   title: string;
   /** e.g. "(03 Oct 2026 to 09 Oct 2026)" — the week's Saturday–Friday band */
   subtitle: string;

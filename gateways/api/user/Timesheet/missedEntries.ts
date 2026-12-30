@@ -2,8 +2,8 @@
  * Missed / draft timesheet-entry computation.
  *
  * Lives in its own module (rather than private methods on TimesheetService)
- * so the week-walking and range-grouping rules are plain functions that can
- * be unit tested directly — no Prisma repository involved.
+ * so the week-walking and per-week classification rules are plain functions
+ * that can be unit tested directly — no Prisma repository involved.
  */
 import type { MissedEntryKind, MissedEntryResponseDto } from './Timesheet.dto';
 
@@ -30,25 +30,32 @@ export const weekStartOf = (d: Date): string => {
   return `${y}-${m}-${day}`;
 };
 
-/** The Mon–Fri hour fields of a timesheet line. */
+/** The hour fields of a timesheet line. Saturday/Sunday are OPTIONAL —
+ *  hours entered on the owning band's Sat/Sun cells live in the week's
+ *  saturday/sunday fields ("band owns its weekend"), and a week whose only
+ *  hours are weekend hours still counts as logged, not missed. */
 export interface TimesheetLineHours {
   monday: number;
   tuesday: number;
   wednesday: number;
   thursday: number;
   friday: number;
+  saturday?: number;
+  sunday?: number;
 }
 
 /** A week's sheet as the scan needs it (id does not matter, but the status
- *  does — it decides whether a week with logged hours is a "draft" or is
- *  settled and must not be flagged at all). */
+ *  does — it decides whether a week with logged hours is a "draft"/"rejected"
+ *  or is settled and must not be flagged at all). */
 export interface TimesheetWeekSheet {
   weekStart: string;
   status: string;
   lines: TimesheetLineHours[];
 }
 
-/** Hours logged on the working days (Mon–Fri) of a week's lines. */
+/** Hours logged across ALL seven days (Mon–Sun) of a week's lines — the
+ *  weekend fields belong to the week, so weekend-only sheets still count
+ *  as having logged hours. */
 export const workingHoursOf = (lines: TimesheetLineHours[]): number =>
   lines.reduce(
     (sum, line) =>
@@ -57,7 +64,9 @@ export const workingHoursOf = (lines: TimesheetLineHours[]): number =>
       (line.tuesday ?? 0) +
       (line.wednesday ?? 0) +
       (line.thursday ?? 0) +
-      (line.friday ?? 0),
+      (line.friday ?? 0) +
+      (line.saturday ?? 0) +
+      (line.sunday ?? 0),
     0,
   );
 
@@ -75,28 +84,35 @@ const fmtDate = (iso: string): string => {
 /* Sheet statuses that mean the week is settled — never flagged. */
 const SETTLED_STATUSES = new Set(['submitted', 'pending', 'approved']);
 
+/** "rejected" — a rejected sheet is a distinct kind of action item: its
+ *  hours were not final, so the week still needs attention, and the My
+ *  Action card labels it as rejected (not as a plain draft). */
+const REJECTED_STATUS = 'rejected';
+
 /**
  * Classify one completed week:
- * - "missed" — no sheet, no lines, or zero Mon–Fri hours.
- * - "draft"  — hours were logged but the sheet is not settled yet
- *   ("open" / "draft" statuses, case-insensitive; a "rejected" sheet also
- *   counts, its hours are not final, so the week still needs attention).
- * - null     — the sheet is settled (submitted / pending / approved):
+ * - "missed"   — no sheet, no lines, or zero hours across all seven days.
+ * - "draft"    — hours were logged (weekend included) but the sheet is not
+ *   settled yet ("open" / "draft" statuses, case-insensitive).
+ * - "rejected" — the sheet was rejected; the week must be re-worked.
+ * - null       — the sheet is settled (submitted / pending / approved):
  *   nothing to action.
  */
 const classifyWeek = (sheet: TimesheetWeekSheet | undefined): MissedEntryKind | null => {
   const hours = sheet ? workingHoursOf(sheet.lines) : 0;
   if (!sheet || hours === 0) return 'missed';
   const status = sheet.status.trim().toLowerCase();
-  return SETTLED_STATUSES.has(status) ? null : 'draft';
+  if (SETTLED_STATUSES.has(status)) return null;
+  return status === REJECTED_STATUS ? 'rejected' : 'draft';
 };
 
 /**
  * Scan every completed week from the timesheet start (Oct 2026) through
- * last week and return ONE entry per week that needs attention — either
- * missed entirely (no sheet, no lines, or zero hours Mon–Fri) or saved as
- * a draft (hours logged but the sheet not submitted). Consecutive flagged
- * weeks are NOT merged: every week gets its own row so the dashboard lists
+ * last week and return ONE entry per week that needs attention — missed
+ * entirely (no sheet, no lines, or zero hours across all seven days), saved
+ * as a draft (hours logged but the sheet not submitted), or rejected (the
+ * sheet was sent back and must be re-worked). Consecutive flagged weeks are
+ * NOT merged: every week gets its own row so the dashboard lists
  * "03 Oct to 09 Oct", "10 Oct to 16 Oct", … one band at a time.
  *
  * Each entry's subtitle is that single week's Saturday–Friday calendar band
@@ -114,6 +130,12 @@ export const buildMissedEntries = (
   /* One lookup by weekStart — the caller fetches the sheets in one query. */
   const byWeek = new Map(sheets.map((sheet) => [sheet.weekStart, sheet]));
 
+  const TITLES: Record<MissedEntryKind, string> = {
+    missed: 'Missed Timesheet Entry',
+    draft: 'Draft Timesheet Entry',
+    rejected: 'Rejected Timesheet Entry',
+  };
+
   const entries: MissedEntryResponseDto[] = [];
   for (let ws = TIMESHEET_START_WEEK; ws <= lastWeekStart; ws = addDaysIso(ws, 7)) {
     const kind = classifyWeek(byWeek.get(ws));
@@ -121,7 +143,7 @@ export const buildMissedEntries = (
     entries.push({
       id: `missed-${entries.length}`,
       kind,
-      title: kind === 'draft' ? 'Draft Timesheet Entry' : 'Missed Timesheet Entry',
+      title: TITLES[kind],
       /* The week's own calendar band: Saturday before its Monday through
          its Friday. */
       subtitle: `(${fmtDate(addDaysIso(ws, -2))} to ${fmtDate(addDaysIso(ws, 4))})`,

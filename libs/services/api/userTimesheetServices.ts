@@ -114,8 +114,9 @@ export const timesheetApi = baseApi.injectEndpoints({
     }),
 
     /** GET /api/user/timesheet/missed-entries — one entry per past week
-     *  whose timesheet was never filed or is still a draft (the
-     *  dashboard's "My Action" card lists each week individually). */
+     *  whose timesheet needs attention: never filed (missed), still a
+     *  draft, or rejected. Settled weeks are skipped (the dashboard's
+     *  "My Action" card lists each flagged week individually). */
     getMissedTimesheetEntries: builder.query<IMissedTimesheetEntry[], void>({
       query: () => '/api/user/timesheet/missed-entries',
       transformResponse: (response: ITimesheetApiResponse<IMissedTimesheetEntry[]>) =>

@@ -51,7 +51,7 @@ describe('missedEntries helpers', () => {
   });
 
   describe('workingHoursOf', () => {
-    it('sums only Mon–Fri (weekend hours do not count)', () => {
+    it('sums all seven days (the weekend fields belong to the week)', () => {
       const line = {
         monday: 8,
         tuesday: 0,
@@ -61,7 +61,18 @@ describe('missedEntries helpers', () => {
         saturday: 8,
         sunday: 8,
       } as unknown as Parameters<typeof workingHoursOf>[0][number];
-      expect(workingHoursOf([line])).toBe(14);
+      expect(workingHoursOf([line])).toBe(30);
+    });
+
+    it('treats absent weekend fields as zero', () => {
+      const line: Parameters<typeof workingHoursOf>[0][number] = {
+        monday: 8,
+        tuesday: 0,
+        wednesday: 0,
+        thursday: 0,
+        friday: 0,
+      };
+      expect(workingHoursOf([line])).toBe(8);
     });
 
     it('is 0 for no lines', () => {
@@ -122,6 +133,42 @@ describe('missedEntries helpers', () => {
       expect(buildMissedEntries([draftSheet], new Date(2026, 9, 12))[0].kind).toBe('draft');
     });
 
+    it('flags a rejected sheet with hours as kind "rejected" (its own row label)', () => {
+      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
+      const rejected = sheet('2026-10-05', [8, 8, 8, 8, 8], 'rejected');
+      const result = buildMissedEntries([rejected], new Date(2026, 9, 12));
+      expect(result).toHaveLength(1);
+      expect(result[0].kind).toBe('rejected');
+      expect(result[0].title).toBe('Rejected Timesheet Entry');
+      expect(result[0].weekStart).toBe('2026-10-05');
+
+      // Case-insensitive status compare.
+      const upper = sheet('2026-10-05', [8, 8, 8, 8, 8], 'REJECTED');
+      expect(buildMissedEntries([upper], new Date(2026, 9, 12))[0].kind).toBe('rejected');
+
+      // A rejected sheet with zero Mon–Fri hours is still "missed" (hours
+      // matter first, status second).
+      const emptyRejected = sheet('2026-10-05', [0, 0, 0, 0, 0], 'rejected');
+      expect(buildMissedEntries([emptyRejected], new Date(2026, 9, 12))[0].kind).toBe('missed');
+    });
+
+    it('keeps rejected weeks separate from missed and draft weeks', () => {
+      // Today Mon 02 Nov 2026 → completed weeks: 05, 12, 19, 26 Oct.
+      // 05 Oct rejected, 12 Oct missed (no sheet), 19 Oct draft, 26 Oct missed.
+      const sheets = [
+        sheet('2026-10-05', [8, 8, 8, 8, 8], 'rejected'),
+        sheet('2026-10-19', [8, 8, 8, 8, 8], 'open'),
+      ];
+      const result = buildMissedEntries(sheets, new Date(2026, 10, 2));
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'rejected'],
+        ['2026-10-12', 'missed'],
+        ['2026-10-19', 'draft'],
+        ['2026-10-26', 'missed'],
+      ]);
+      expect(result[0].subtitle).toBe('(03 Oct 2026 to 09 Oct 2026)');
+    });
+
     it('does not flag a submitted or approved sheet with hours', () => {
       // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
       const submitted = sheet('2026-10-05', [8, 8, 8, 8, 8], 'submitted');
@@ -171,8 +218,10 @@ describe('missedEntries helpers', () => {
       ]);
     });
 
-    it('flags a sheet with lines but zero Mon–Fri hours as missed', () => {
-      const weekendOnly = sheet('2026-10-05', [0, 0, 0, 0, 0]);
+    it('counts weekend-only hours as logged (band-owned Sat/Sun fields)', () => {
+      // A sheet whose ONLY hours are on the owning band's Saturday/Sunday
+      // still needs its week listed as a draft — not "missed".
+      const weekendOnly = sheet('2026-10-05', [0, 0, 0, 0, 0], 'open');
       weekendOnly.lines[0] = {
         ...weekendOnly.lines[0],
         saturday: 8,
@@ -181,6 +230,8 @@ describe('missedEntries helpers', () => {
       const result = buildMissedEntries([weekendOnly], new Date(2026, 9, 12));
       expect(result).toHaveLength(1);
       expect(result[0].weekStart).toBe('2026-10-05');
+      expect(result[0].kind).toBe('draft');
+      expect(result[0].title).toBe('Draft Timesheet Entry');
     });
 
     it('flags a sheet that exists with no lines as missed', () => {

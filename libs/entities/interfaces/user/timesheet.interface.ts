@@ -93,14 +93,16 @@ export interface ITimesheetApprovalHistoryItem {
   lines: ITimesheetLine[];
 }
 
-/** One week whose timesheet was never filed or is still a draft
+/** One week that needs attention — never filed, still a draft, or rejected
  *  (GET /api/user/timesheet/missed-entries) — one entry per flagged week,
  *  never a multi-week range. Feeds the "My Action" card. */
 export interface IMissedTimesheetEntry {
   id: string;
-  /** "missed" = no timesheet filed; "draft" = hours logged but not submitted */
-  kind: 'missed' | 'draft';
-  /** e.g. "Missed Timesheet Entry" */
+  /** "missed" = no timesheet filed; "draft" = hours logged but not
+   *  submitted; "rejected" = the sheet was rejected and must be re-worked */
+  kind: 'missed' | 'draft' | 'rejected';
+  /** e.g. "Missed Timesheet Entry" / "Draft Timesheet Entry" /
+   *  "Rejected Timesheet Entry" */
   title: string;
   /** e.g. "(03 Oct 2026 to 09 Oct 2026)" — the week's Saturday–Friday band */
   subtitle: string;

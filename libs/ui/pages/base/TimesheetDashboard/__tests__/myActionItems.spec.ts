@@ -97,7 +97,34 @@ describe('buildMyActionItems', () => {
     expect(onOpenWeek).toHaveBeenLastCalledWith('2026-10-12');
   });
 
-  it('keeps mixed missed and draft entries in input order', () => {
+  it('adds a row for a rejected entry and opens that rejected week', () => {
+    const onOpenWeek = jest.fn();
+    const items = buildMyActionItems({
+      missedEntries: [
+        missed({
+          id: 'rejected-0',
+          kind: 'rejected',
+          title: 'Rejected Timesheet Entry',
+          subtitle: '(10 Nov 2026 to 16 Nov 2026)',
+          weekStart: '2026-11-09',
+        }),
+      ],
+      leaveRequests: [],
+      onOpenWeek,
+      onOpenLeave: noop,
+    });
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 'act-rejected-0',
+      title: 'Rejected Timesheet Entry',
+      subtitle: '(10 Nov 2026 to 16 Nov 2026)',
+    });
+    items[0].onClick?.();
+    expect(onOpenWeek).toHaveBeenLastCalledWith('2026-11-09');
+  });
+
+  it('keeps mixed missed, draft and rejected entries in input order', () => {
     const items = buildMyActionItems({
       missedEntries: [
         missed(),
@@ -109,9 +136,11 @@ describe('buildMyActionItems', () => {
           weekStart: '2026-10-19',
         }),
         missed({
-          id: 'missed-1',
-          weekStart: '2026-10-26',
+          id: 'rejected-1',
+          kind: 'rejected',
+          title: 'Rejected Timesheet Entry',
           subtitle: '(24 Oct 2026 to 30 Oct 2026)',
+          weekStart: '2026-10-26',
         }),
       ],
       leaveRequests: [],
@@ -123,7 +152,7 @@ describe('buildMyActionItems', () => {
     expect(items.map((i) => i.title)).toEqual([
       'Missed Timesheet Entry',
       'Draft Timesheet Entry',
-      'Missed Timesheet Entry',
+      'Rejected Timesheet Entry',
     ]);
   });
 
