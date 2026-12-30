@@ -651,16 +651,20 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
         />
       )}
 
-      {/* Back button — below the page header, bottom-right corner. */}
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
-        <Button
-          size='small'
-          variant='outlined'
-          startIcon={<NavigateBeforeIcon sx={{ fontSize: 16 }} />}
-          label='Back'
-          onClick={handleBack}
-        />
-      </Box>
+      {/* Back button — below the page header, bottom-right corner.
+          Hidden when embedded (hideHeader): the host page's toolbar
+          already provides its own Back button. */}
+      {!hideHeader && (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: 1 }}>
+          <Button
+            size='small'
+            variant='outlined'
+            startIcon={<NavigateBeforeIcon sx={{ fontSize: 16 }} />}
+            label='Back'
+            onClick={handleBack}
+          />
+        </Box>
+      )}
 
       {/* ── Leave-balance card row (live balances + derived totals) ──
           Reference layout: label (left) + value (right) on one row, with a
