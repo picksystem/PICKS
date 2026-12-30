@@ -484,6 +484,29 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
     },
   },
 
+  /* A row whose Client + Project + Task repeats an earlier line — the red
+     edge + tint make the "already exists" line unmistakable in both
+     layouts. */
+  dataRowDuplicate: {
+    background: '#fef2f2',
+    boxShadow: 'inset 3px 0 0 #d32029',
+    '&:hover': {
+      backgroundColor: '#fee2e2',
+    },
+    '& td': {
+      borderRight: '1px solid #fecaca',
+      '&:last-child': {
+        borderRight: 'none',
+      },
+    },
+  },
+
+  mobileLineCardDuplicate: {
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    boxShadow: 'inset 3px 0 0 #d32029',
+  },
+
   /* ── Uniform cell fields: same width/height for Client, Project, Task ── */
   cellField: {
     '& .MuiOutlinedInput-root': {

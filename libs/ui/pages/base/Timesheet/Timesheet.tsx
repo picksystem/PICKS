@@ -91,6 +91,7 @@ import {
 } from '../Configuration/shared/RichTextEditor';
 import { ConfigFormDialog } from '../Configuration/dialogs/ConfigDialogs/ConfigDialogs';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import { APPROVED_ESTIMATES_ACCENT } from '../Configuration/sections/General/components/ApprovedEstimates/shared/ApprovedEstimatesConfig';
 import { useStyles } from './styles';
 import LeaveDashboard from '../LeaveDashboard/LeaveDashboard';
@@ -103,6 +104,8 @@ import {
   isApiMonday,
 } from './timesheetWeeks';
 import {
+  copyCreatesDuplicate,
+  duplicateLineIndices,
   missingFieldsForLine,
   REQUIRED_LINE_FIELDS,
   type RequiredLineField,
@@ -1394,6 +1397,7 @@ const MobileLineCard = ({
   cx,
   limitExceeded,
   lineErrors,
+  isDuplicate = false,
 }: {
   line: TimesheetLine;
   week: DayEntry[];
@@ -1412,6 +1416,9 @@ const MobileLineCard = ({
   limitExceeded: Set<string>;
   /** Required-field gaps for the card's line (empty when the latch is off). */
   lineErrors: Record<string, RequiredLineField[]>;
+  /** True when this card's Client + Project + Task repeats an earlier line —
+      the card gets the duplicate red highlight. */
+  isDuplicate?: boolean;
 }) => {
   const lineTotal = week.reduce((sum, d) => sum + (line.dayValues[d.key] ?? 0), 0);
   const lineStatus = line.status;
@@ -1419,7 +1426,15 @@ const MobileLineCard = ({
   const missing = lineErrors[line.id];
   const fieldErr = (f: RequiredLineField) => missing?.includes(f) ?? false;
   return (
-    <Box className={classes.mobileLineCard}>
+    <Box className={cx(classes.mobileLineCard, isDuplicate && classes.mobileLineCardDuplicate)}>
+      {isDuplicate && (
+        <Box sx={{ px: 2, pt: 1, display: 'flex', alignItems: 'center', gap: 0.5 }}>
+          <WarningAmberIcon sx={{ fontSize: 14, color: '#d32029' }} />
+          <Typography variant='caption' sx={{ color: '#d32029', fontWeight: 600 }}>
+            Already exists — same Client + Project + Task as another line
+          </Typography>
+        </Box>
+      )}
       {/* ── head: checkbox + status · client / task · total ── */}
       <Box className={classes.mobileLineCardHead}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
@@ -1733,6 +1748,18 @@ const Timesheet = () => {
       (f) => f.charAt(0).toUpperCase() + f.slice(1),
     );
   }, [showLineErrors, lines]);
+  /* The line ids whose Client + Project + Task repeats an earlier line's
+     (the later copies — the first occurrence stays clean). Live, not latched
+     like the 24h limit, so a freshly duplicated row is flagged immediately.
+     Blank starter rows never count. */
+  const duplicateLineIds = useMemo(() => {
+    const dupIds = new Set<string>();
+    duplicateLineIndices(lines).forEach((pos) => {
+      const l = lines[pos - 1];
+      if (l) dupIds.add(l.id);
+    });
+    return dupIds;
+  }, [lines]);
   /* Pending line deletion awaiting the confirmation dialog: the label is
      shown in the dialog body and the action runs only after "Delete" */
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -2183,18 +2210,29 @@ const Timesheet = () => {
 
   /* per-row duplicate button: clone the line (client / project / task /
      notes / billable / day hours) into a fresh open line inserted directly
-     below the original. */
+     below the original. A clone carries the source's Client + Project + Task
+     verbatim — and the source is already on the sheet — so whenever the
+     source has real content the copy would be an identical duplicate:
+     report "already exists" instead of adding it. */
   const handleDuplicateLine = (id: string) => {
+    const src = lines.find((l) => l.id === id);
+    if (!src) return;
+    if (copyCreatesDuplicate(src)) {
+      notify.error(
+        "Line already exists — the same Client + Project + Task combination is already on this sheet, so a duplicate won't be added. Edit or remove the existing line instead.",
+      );
+      return;
+    }
     setLines((prev) => {
       const idx = prev.findIndex((l) => l.id === id);
       if (idx === -1) return prev;
-      const src = prev[idx];
+      const source = prev[idx];
       newLineSeq += 1;
       const copy: TimesheetLine = {
-        ...src,
+        ...source,
         id: `line-${Date.now()}-${newLineSeq}`,
         status: 'open',
-        dayValues: { ...src.dayValues },
+        dayValues: { ...source.dayValues },
         liked: false,
         favourited: false,
       };
@@ -2222,11 +2260,20 @@ const Timesheet = () => {
   };
 
   /* "Copy from favourite": clone the first favourited line into a fresh open
-     line. Without a favourite there is nothing to copy. */
+     line. Without a favourite there is nothing to copy. The favourite is
+     itself on this sheet, so a copy of it would repeat its Client + Project
+     + Task — block that with an "already exists" error; only blank or
+     auto leave favourites can be re-copied. */
   const handleCopyFromFavourite = () => {
     const src = lines.find((l) => l.favourited);
     if (!src) {
       notify.info('No favourite lines yet — mark a line as favourite first');
+      return;
+    }
+    if (copyCreatesDuplicate(src)) {
+      notify.error(
+        "Line already exists — the favourite is already on this sheet with the same Client + Project + Task, so a copy won't be added. Edit or remove the existing line instead.",
+      );
       return;
     }
     newLineSeq += 1;
@@ -2262,6 +2309,17 @@ const Timesheet = () => {
     const sources = selectedCount > 0 ? lines.filter((l) => selectedLineIds[l.id]) : lines;
     if (sources.length === 0) {
       notify.info('Nothing to copy yet');
+      return;
+    }
+    /* Each copy lands on THIS sheet, next to its source — so any source with
+       real content would repeat its own Client + Project + Task. Only blank
+       starter rows and auto leave rows (exempt from duplicate detection) can
+       be safely re-added. */
+    const blocked = sources.filter(copyCreatesDuplicate);
+    if (blocked.length > 0) {
+      notify.error(
+        "Lines already exist — the same Client + Project + Task combination is already on this sheet, so identical copies won't be added. Edit or remove the existing lines instead.",
+      );
       return;
     }
     setLines((prev) => {
@@ -2420,6 +2478,11 @@ const Timesheet = () => {
       setShowLineErrors(true);
       return;
     }
+    /* Duplicates no longer block the save — they're surfaced via the warning
+       bar + highlighted rows, and only the *creation* of a new duplicate is
+       rejected (see handleDuplicateLine). The server accepts the sheet as-is,
+       so hours keep reaching it even when the sheet still carries an older
+       duplicate pair the user didn't just add. */
     setShowLineErrors(false);
     const filled = lines;
     const payload: ISaveTimesheetInput = {
@@ -2452,6 +2515,8 @@ const Timesheet = () => {
       setShowLineErrors(true);
       return;
     }
+    /* Duplicates don't block the submit — the warning bar + highlighted rows
+       advise on them; only *creating* a new duplicate is rejected. */
     setShowLineErrors(false);
     setSubmitModalOpen(true);
   };
@@ -2903,6 +2968,35 @@ const Timesheet = () => {
             </Box>
           )}
 
+          {/* ── Duplicate-line warning bar (live, advisory) — flags the
+                 repeated Client + Project + Task rows; it does NOT block
+                 Save/Submit, only creating a *new* duplicate is rejected ── */}
+          {duplicateLineIds.size > 0 && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 2,
+                py: 1,
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '8px',
+                color: '#b91c1c',
+                fontSize: '0.875rem',
+                fontWeight: 500,
+                mb: 1.5,
+              }}
+            >
+              <Typography variant='body2' sx={{ color: '#b91c1c', fontWeight: 500 }}>
+                Duplicate line(s): {duplicateLineIds.size} line
+                {duplicateLineIds.size > 1 ? 's' : ''} repeat the same Client + Project + Task.
+                Highlighted in red — you can still save or submit, but consider merging or removing
+                the repeated rows.
+              </Typography>
+            </Box>
+          )}
+
           {/* ── 24h limit warning bar ─────────────────────────── */}
           {totals.limitExceeded.size > 0 && (
             <Box
@@ -2965,6 +3059,7 @@ const Timesheet = () => {
                     cx={cx}
                     limitExceeded={totals.limitExceeded}
                     lineErrors={lineErrors}
+                    isDuplicate={duplicateLineIds.has(line.id)}
                   />
                 ))}
 
@@ -3070,9 +3165,14 @@ const Timesheet = () => {
                       const isLocked = sheetLockedForEdit;
                       const missing = lineErrors[line.id];
                       const fieldErr = (f: RequiredLineField) => missing?.includes(f) ?? false;
+                      /* Rows whose Client + Project + Task repeats an earlier
+                         line get the red "already exists" highlight. */
+                      const isDuplicate = duplicateLineIds.has(line.id);
                       return (
                         <React.Fragment key={line.id}>
-                          <TableRow className={classes.dataRow}>
+                          <TableRow
+                            className={cx(classes.dataRow, isDuplicate && classes.dataRowDuplicate)}
+                          >
                             <TableCell className={classes.selectCell}>
                               <CenteredCheckbox className={classes.selectCheckboxBox}>
                                 <Checkbox
