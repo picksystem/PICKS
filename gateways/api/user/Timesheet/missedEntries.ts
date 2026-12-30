@@ -107,25 +107,31 @@ const classifyWeek = (sheet: TimesheetWeekSheet | undefined): MissedEntryKind | 
 };
 
 /**
- * Scan every completed week from the timesheet start (Oct 2026) through
- * last week and return ONE entry per week that needs attention — missed
- * entirely (no sheet, no lines, or zero hours across all seven days), saved
- * as a draft (hours logged but the sheet not submitted), or rejected (the
- * sheet was sent back and must be re-worked). Consecutive flagged weeks are
- * NOT merged: every week gets its own row so the dashboard lists
+ * Scan every week from the timesheet start (Oct 2026) THROUGH the week
+ * containing today, and return ONE entry per week that needs attention —
+ * missed (no sheet, no lines, or zero hours across all seven days,
+ * INCLUDING an empty current week that still has days left), saved as a
+ * draft (hours logged but the sheet not submitted), or rejected (the sheet
+ * was sent back and must be re-worked). Consecutive flagged weeks are NOT
+ * merged: every week gets its own row so the dashboard lists
  * "03 Oct to 09 Oct", "10 Oct to 16 Oct", … one band at a time.
  *
+ * The current week is listed too: empty → "missed" (still to be filled in),
+ * hours logged → "draft", sent back → "rejected". Only settled weeks
+ * (submitted / pending / approved) are skipped.
+ *
  * Each entry's subtitle is that single week's Saturday–Friday calendar band
- * (Sat before the Monday → Friday of the same week). The current week is
- * never flagged — it is still in progress. Nothing is flagged before the
- * Oct 2026 start either: those weeks predate timesheets.
+ * (Sat before the Monday → Friday of the same week). Nothing is flagged
+ * before the Oct 2026 start either: those weeks predate timesheets.
  */
 export const buildMissedEntries = (
   sheets: TimesheetWeekSheet[],
   today: Date = new Date(),
 ): MissedEntryResponseDto[] => {
-  const lastWeekStart = addDaysIso(weekStartOf(today), -7);
-  if (lastWeekStart < TIMESHEET_START_WEEK) return [];
+  /* The walk ends at the week containing today, which is always listed
+     unless it is settled (an empty week is "missed" — still to fill in). */
+  const currentWeekStart = weekStartOf(today);
+  if (currentWeekStart < TIMESHEET_START_WEEK) return [];
 
   /* One lookup by weekStart — the caller fetches the sheets in one query. */
   const byWeek = new Map(sheets.map((sheet) => [sheet.weekStart, sheet]));
@@ -137,9 +143,11 @@ export const buildMissedEntries = (
   };
 
   const entries: MissedEntryResponseDto[] = [];
-  for (let ws = TIMESHEET_START_WEEK; ws <= lastWeekStart; ws = addDaysIso(ws, 7)) {
+  for (let ws = TIMESHEET_START_WEEK; ws <= currentWeekStart; ws = addDaysIso(ws, 7)) {
     const kind = classifyWeek(byWeek.get(ws));
     if (kind === null) continue; // settled week — nothing to action
+    /* The current week is listed here too — an empty one is "missed"
+       (still to be filled in), one with hours is "draft". */
     entries.push({
       id: `missed-${entries.length}`,
       kind,

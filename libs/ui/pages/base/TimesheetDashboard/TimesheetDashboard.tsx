@@ -249,11 +249,13 @@ const TimesheetDashboard = () => {
      the 'Timesheet' tag, so saving/submitting a sheet (which invalidates it)
      refreshes this list automatically; focus refetch catches the return from
      the submit page as well. */
-  const { data: missedEntries = [], error: missedEntriesError } =
-    useGetMissedTimesheetEntriesQuery(undefined, {
+  const { data: missedEntries = [], error: missedEntriesError } = useGetMissedTimesheetEntriesQuery(
+    undefined,
+    {
       refetchOnFocus: true,
       refetchOnReconnect: true,
-    });
+    },
+  );
 
   const leavePageTo = appRole === 'user' ? UserPath.LEAVE : BasePath.LEAVE;
 
@@ -725,32 +727,36 @@ const TimesheetDashboard = () => {
         {/* ── My Action card ── */}
         <MuiBox className={classes.card}>
           <Typography className={classes.cardTitle}>My Action</Typography>
-          {myActionItems.map((item) => (
-            <MuiBox
-              key={item.id}
-              className={cx(classes.listRow, item.disabled && classes.listRowDisabled)}
-              onClick={
-                item.disabled
-                  ? undefined
-                  : (item.onClick ?? (() => notify.info(`${item.title} coming soon`)))
-              }
-            >
-              <MuiBox className={classes.listRowText}>
-                <Typography className={classes.listRowTitle}>{item.title}</Typography>
-                <Typography className={classes.listRowSubtitle}>{item.subtitle}</Typography>
+          {/* Capped scroll area: long lists scroll in place instead of
+              stretching the row and pushing the calendar / approvals down. */}
+          <MuiBox className={classes.actionList}>
+            {myActionItems.map((item) => (
+              <MuiBox
+                key={item.id}
+                className={cx(classes.listRow, item.disabled && classes.listRowDisabled)}
+                onClick={
+                  item.disabled
+                    ? undefined
+                    : (item.onClick ?? (() => notify.info(`${item.title} coming soon`)))
+                }
+              >
+                <MuiBox className={classes.listRowText}>
+                  <Typography className={classes.listRowTitle}>{item.title}</Typography>
+                  <Typography className={classes.listRowSubtitle}>{item.subtitle}</Typography>
+                </MuiBox>
+                <ChevronRightIcon className={classes.chevron} />
               </MuiBox>
-              <ChevronRightIcon className={classes.chevron} />
-            </MuiBox>
-          ))}
-          {myActionItems.length === 0 && (
-            <Typography
-              variant='caption'
-              color='text.secondary'
-              sx={{ display: 'block', py: 2, textAlign: 'center' }}
-            >
-              {missedEntriesError ? "Couldn't load action items" : 'Nothing needs your attention'}
-            </Typography>
-          )}
+            ))}
+            {myActionItems.length === 0 && (
+              <Typography
+                variant='caption'
+                color='text.secondary'
+                sx={{ display: 'block', py: 2, textAlign: 'center' }}
+              >
+                {missedEntriesError ? "Couldn't load action items" : 'Nothing needs your attention'}
+              </Typography>
+            )}
+          </MuiBox>
         </MuiBox>
 
         {/* ── My Approvals card ── */}

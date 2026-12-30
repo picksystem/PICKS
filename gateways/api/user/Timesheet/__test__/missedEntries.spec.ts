@@ -82,27 +82,63 @@ describe('missedEntries helpers', () => {
 
   describe('buildMissedEntries', () => {
     it('flags nothing before the timesheet start week (Oct 2026)', () => {
-      // Mon 05 Oct 2026 — the previous week (28 Sep) is before the start.
-      expect(buildMissedEntries([], new Date(2026, 9, 5))).toEqual([]);
-      expect(buildMissedEntries([], new Date(2026, 8, 30))).toEqual([]);
+      // Today Mon 05 Oct 2026 → the week of 05 Oct is the CURRENT week, and
+      // it is listed even when still empty (missed — to be filled in).
+      const atStart = buildMissedEntries([], new Date(2026, 9, 5));
+      expect(atStart.map((r) => [r.weekStart, r.kind])).toEqual([['2026-10-05', 'missed']]);
+      // Today 30 Aug 2026 → the current week (23 Aug) is BEFORE the start.
+      expect(buildMissedEntries([], new Date(2026, 7, 30))).toEqual([]);
     });
 
-    it('treats the current week as in-progress (not missed)', () => {
-      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
+    it('lists the EMPTY current week as missed (it still needs filling in)', () => {
+      // Today Mon 12 Oct 2026 → 05 Oct missed + the current week of 12 Oct,
+      // empty, is ALSO listed as missed.
       const result = buildMissedEntries([], new Date(2026, 9, 12));
-      expect(result).toHaveLength(1);
-      expect(result[0].kind).toBe('missed');
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'missed'],
+        ['2026-10-12', 'missed'],
+      ]);
       expect(result[0].title).toBe('Missed Timesheet Entry');
-      expect(result[0].weekStart).toBe('2026-10-05');
       expect(result[0].weekEnd).toBe('2026-10-05');
       expect(result[0].weekCount).toBe(1);
       expect(result[0].dayCount).toBe(5);
       expect(result[0].expectedHours).toBe(40);
     });
 
+    it('lists the current week as draft when it has hours, rejected when rejected', () => {
+      // Today Mon 02 Nov 2026 → the week of 02 Nov is the current week.
+      const withHours = sheet('2026-11-02', [8, 8, 8, 8, 8], 'draft');
+      const result = buildMissedEntries([withHours], new Date(2026, 10, 2));
+      // 05, 12, 19, 26 Oct missed + 02 Nov draft (current week, hours logged).
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'missed'],
+        ['2026-10-12', 'missed'],
+        ['2026-10-19', 'missed'],
+        ['2026-10-26', 'missed'],
+        ['2026-11-02', 'draft'],
+      ]);
+
+      const rejectedNow = sheet('2026-11-02', [8, 8, 8, 8, 8], 'rejected');
+      const rejected = buildMissedEntries([rejectedNow], new Date(2026, 10, 2));
+      expect(rejected[rejected.length - 1]).toMatchObject({
+        weekStart: '2026-11-02',
+        kind: 'rejected',
+      });
+
+      // A settled current week (submitted / pending / approved) is NOT listed.
+      const approvedNow = sheet('2026-11-02', [8, 8, 8, 8, 8], 'approved');
+      const settled = buildMissedEntries([approvedNow], new Date(2026, 10, 2));
+      expect(settled.map((r) => r.weekStart)).toEqual([
+        '2026-10-05',
+        '2026-10-12',
+        '2026-10-19',
+        '2026-10-26',
+      ]);
+    });
+
     it('returns ONE entry per flagged week, never merging consecutive weeks', () => {
-      // Today Mon 02 Nov 2026 → completed weeks: 05 Oct, 12 Oct, 19 Oct, 26 Oct.
-      // Only the week of 12 Oct was filed with hours (approved → settled).
+      // Today Mon 02 Nov 2026 → completed weeks: 05, 12, 19, 26 Oct plus
+      // the current week of 02 Nov. Only 12 Oct was filed (approved → settled).
       const sheets = [sheet('2026-10-12')];
       const result = buildMissedEntries(sheets, new Date(2026, 10, 2));
 
@@ -110,23 +146,27 @@ describe('missedEntries helpers', () => {
         ['2026-10-05', '2026-10-05', 1, 'missed'],
         ['2026-10-19', '2026-10-19', 1, 'missed'],
         ['2026-10-26', '2026-10-26', 1, 'missed'],
+        ['2026-11-02', '2026-11-02', 1, 'missed'], // current week, still empty
       ]);
       // Each entry carries its own week's Sat–Fri band.
       expect(result[0].subtitle).toBe('(03 Oct 2026 to 09 Oct 2026)');
       expect(result[1].subtitle).toBe('(17 Oct 2026 to 23 Oct 2026)');
       expect(result[2].subtitle).toBe('(24 Oct 2026 to 30 Oct 2026)');
+      expect(result[3].subtitle).toBe('(31 Oct 2026 to 06 Nov 2026)');
       expect(result[0].dayCount).toBe(5);
       expect(result[0].expectedHours).toBe(40);
     });
 
     it('flags an open/draft sheet with logged hours as kind "draft"', () => {
-      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
+      // Today Mon 12 Oct 2026 → 05 Oct is completed; the current week
+      // (12 Oct) is also listed, as missed (still empty).
       const openWithHours = sheet('2026-10-05', [8, 8, 8, 8, 8], 'open');
       const result = buildMissedEntries([openWithHours], new Date(2026, 9, 12));
-      expect(result).toHaveLength(1);
-      expect(result[0].kind).toBe('draft');
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'draft'],
+        ['2026-10-12', 'missed'],
+      ]);
       expect(result[0].title).toBe('Draft Timesheet Entry');
-      expect(result[0].weekStart).toBe('2026-10-05');
 
       // "draft" status behaves the same (case-insensitive status compare).
       const draftSheet = sheet('2026-10-05', [8, 8, 8, 8, 8], 'DRAFT');
@@ -134,27 +174,28 @@ describe('missedEntries helpers', () => {
     });
 
     it('flags a rejected sheet with hours as kind "rejected" (its own row label)', () => {
-      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
+      // Today Mon 12 Oct 2026 → 05 Oct rejected + current week 12 Oct missed.
       const rejected = sheet('2026-10-05', [8, 8, 8, 8, 8], 'rejected');
       const result = buildMissedEntries([rejected], new Date(2026, 9, 12));
-      expect(result).toHaveLength(1);
-      expect(result[0].kind).toBe('rejected');
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'rejected'],
+        ['2026-10-12', 'missed'],
+      ]);
       expect(result[0].title).toBe('Rejected Timesheet Entry');
-      expect(result[0].weekStart).toBe('2026-10-05');
 
       // Case-insensitive status compare.
       const upper = sheet('2026-10-05', [8, 8, 8, 8, 8], 'REJECTED');
       expect(buildMissedEntries([upper], new Date(2026, 9, 12))[0].kind).toBe('rejected');
 
-      // A rejected sheet with zero Mon–Fri hours is still "missed" (hours
-      // matter first, status second).
+      // A rejected sheet with zero hours is still "missed" (hours matter
+      // first, status second).
       const emptyRejected = sheet('2026-10-05', [0, 0, 0, 0, 0], 'rejected');
       expect(buildMissedEntries([emptyRejected], new Date(2026, 9, 12))[0].kind).toBe('missed');
     });
 
     it('keeps rejected weeks separate from missed and draft weeks', () => {
-      // Today Mon 02 Nov 2026 → completed weeks: 05, 12, 19, 26 Oct.
-      // 05 Oct rejected, 12 Oct missed (no sheet), 19 Oct draft, 26 Oct missed.
+      // Today Mon 02 Nov 2026 → 05 Oct rejected, 12 Oct missed (no sheet),
+      // 19 Oct draft, 26 Oct missed, 02 Nov current week missed (empty).
       const sheets = [
         sheet('2026-10-05', [8, 8, 8, 8, 8], 'rejected'),
         sheet('2026-10-19', [8, 8, 8, 8, 8], 'open'),
@@ -165,24 +206,31 @@ describe('missedEntries helpers', () => {
         ['2026-10-12', 'missed'],
         ['2026-10-19', 'draft'],
         ['2026-10-26', 'missed'],
+        ['2026-11-02', 'missed'],
       ]);
       expect(result[0].subtitle).toBe('(03 Oct 2026 to 09 Oct 2026)');
     });
 
-    it('does not flag a submitted or approved sheet with hours', () => {
-      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
+    it('does not flag a settled week, but still lists the empty current week', () => {
+      // Today Mon 12 Oct 2026 → a settled 05 Oct week adds no row, but the
+      // current week (12 Oct, empty) IS listed as missed.
       const submitted = sheet('2026-10-05', [8, 8, 8, 8, 8], 'submitted');
-      expect(buildMissedEntries([submitted], new Date(2026, 9, 12))).toEqual([]);
+      expect(
+        buildMissedEntries([submitted], new Date(2026, 9, 12)).map((r) => r.weekStart),
+      ).toEqual(['2026-10-12']);
       const approved = sheet('2026-10-05', [8, 8, 8, 8, 8], 'approved');
-      expect(buildMissedEntries([approved], new Date(2026, 9, 12))).toEqual([]);
+      expect(buildMissedEntries([approved], new Date(2026, 9, 12)).map((r) => r.weekStart)).toEqual(
+        ['2026-10-12'],
+      );
       const pending = sheet('2026-10-05', [8, 8, 8, 8, 8], 'PENDING');
-      expect(buildMissedEntries([pending], new Date(2026, 9, 12))).toEqual([]);
+      expect(buildMissedEntries([pending], new Date(2026, 9, 12)).map((r) => r.weekStart)).toEqual([
+        '2026-10-12',
+      ]);
     });
 
     it('keeps each week separate even when kinds alternate between weeks', () => {
-      // Today Mon 02 Nov 2026 → completed weeks: 05, 12, 19, 26 Oct.
-      // 05 Oct draft (open, hours), 12 Oct missed (no sheet),
-      // 19 + 26 Oct draft (open, hours).
+      // Today Mon 02 Nov 2026 → 05 Oct draft (open, hours), 12 Oct missed,
+      // 19 + 26 Oct draft, and the current week of 02 Nov (empty → missed).
       const sheets = [
         sheet('2026-10-05', [8, 8, 8, 8, 8], 'open'),
         sheet('2026-10-19', [8, 8, 8, 8, 8], 'open'),
@@ -194,17 +242,19 @@ describe('missedEntries helpers', () => {
         ['2026-10-12', '2026-10-12', 'missed', 1],
         ['2026-10-19', '2026-10-19', 'draft', 1],
         ['2026-10-26', '2026-10-26', 'draft', 1],
+        ['2026-11-02', '2026-11-02', 'missed', 1], // current week
       ]);
       // Each entry keeps its own week's Sat–Fri band subtitle.
       expect(result[0].subtitle).toBe('(03 Oct 2026 to 09 Oct 2026)');
       expect(result[1].subtitle).toBe('(10 Oct 2026 to 16 Oct 2026)');
       expect(result[2].subtitle).toBe('(17 Oct 2026 to 23 Oct 2026)');
       expect(result[3].subtitle).toBe('(24 Oct 2026 to 30 Oct 2026)');
+      expect(result[4].subtitle).toBe('(31 Oct 2026 to 06 Nov 2026)');
     });
 
     it('skips settled weeks but still lists each flagged week on its own', () => {
-      // Today Mon 02 Nov 2026 → completed weeks: 05, 12, 19, 26 Oct.
-      // 05 Oct missed, 12 Oct approved with hours (settled), 19 + 26 Oct draft.
+      // Today Mon 02 Nov 2026 → 05 Oct missed, 12 Oct approved (settled),
+      // 19 + 26 Oct draft, current week 02 Nov missed (empty).
       const sheets = [
         sheet('2026-10-12'),
         sheet('2026-10-19', [8, 8, 8, 8, 8], 'open'),
@@ -215,6 +265,7 @@ describe('missedEntries helpers', () => {
         ['2026-10-05', '2026-10-05', 'missed', 1],
         ['2026-10-19', '2026-10-19', 'draft', 1],
         ['2026-10-26', '2026-10-26', 'draft', 1],
+        ['2026-11-02', '2026-11-02', 'missed', 1], // current week
       ]);
     });
 
@@ -228,45 +279,59 @@ describe('missedEntries helpers', () => {
         sunday: 8,
       } as (typeof weekendOnly.lines)[number];
       const result = buildMissedEntries([weekendOnly], new Date(2026, 9, 12));
-      expect(result).toHaveLength(1);
-      expect(result[0].weekStart).toBe('2026-10-05');
-      expect(result[0].kind).toBe('draft');
+      // 05 Oct draft (weekend hours count) + the current week 12 Oct missed.
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'draft'],
+        ['2026-10-12', 'missed'],
+      ]);
       expect(result[0].title).toBe('Draft Timesheet Entry');
     });
 
     it('flags a sheet that exists with no lines as missed', () => {
+      // Today Mon 12 Oct 2026 → empty 05 Oct sheet missed + current week
+      // (12 Oct, no sheet) missed too.
       const empty: TimesheetWeekSheet = { weekStart: '2026-10-05', status: 'open', lines: [] };
       const result = buildMissedEntries([empty], new Date(2026, 9, 12));
-      expect(result).toHaveLength(1);
-      expect(result[0].weekStart).toBe('2026-10-05');
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'missed'],
+        ['2026-10-12', 'missed'],
+      ]);
     });
 
     it('returns one entry per completed week when nothing was filed', () => {
-      // Today Mon 02 Nov 2026 → 4 completed weeks (05, 12, 19, 26 Oct),
-      // each listed as its own row with its own Sat–Fri band.
+      // Today Mon 02 Nov 2026 → 4 completed weeks (05, 12, 19, 26 Oct) plus
+      // the current week of 02 Nov, each its own row with its own Sat–Fri band.
       const result = buildMissedEntries([], new Date(2026, 10, 2));
       expect(result.map((r) => r.weekStart)).toEqual([
         '2026-10-05',
         '2026-10-12',
         '2026-10-19',
         '2026-10-26',
+        '2026-11-02',
       ]);
       expect(result.map((r) => r.subtitle)).toEqual([
         '(03 Oct 2026 to 09 Oct 2026)',
         '(10 Oct 2026 to 16 Oct 2026)',
         '(17 Oct 2026 to 23 Oct 2026)',
         '(24 Oct 2026 to 30 Oct 2026)',
+        '(31 Oct 2026 to 06 Nov 2026)',
       ]);
     });
 
-    it('returns no entries when every completed week was filed', () => {
+    it('lists only the current week when every past week was settled', () => {
+      // Today Mon 02 Nov 2026 → all past weeks filed and approved; the
+      // current week (02 Nov, empty) is the only row.
       const sheets = [
         sheet('2026-10-05'),
         sheet('2026-10-12'),
         sheet('2026-10-19'),
         sheet('2026-10-26'),
       ];
-      expect(buildMissedEntries(sheets, new Date(2026, 10, 2))).toEqual([]);
+      const result = buildMissedEntries(sheets, new Date(2026, 10, 2));
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([['2026-11-02', 'missed']]);
+      // …but when the CURRENT week is settled too, there is nothing at all.
+      const settledNow = sheets.concat(sheet('2026-11-02'));
+      expect(buildMissedEntries(settledNow, new Date(2026, 10, 2))).toEqual([]);
     });
 
     it('ignores sheets from weeks before the start or in the future', () => {
@@ -275,19 +340,23 @@ describe('missedEntries helpers', () => {
         new Date(2026, 10, 2),
       );
       // 05 Oct is filed; 12, 19, 26 Oct are missed (three separate rows);
-      // 28 Sep / 02 Nov untouched.
+      // 28 Sep predates the start; 02 Nov is the current week but its sheet
+      // is settled (approved → default), so it adds no row.
       expect(result.map((r) => r.weekStart)).toEqual(['2026-10-12', '2026-10-19', '2026-10-26']);
     });
 
     it('flags a sheet with hours but a zero-hour draft sheet differently', () => {
-      // Today Mon 12 Oct 2026 → only the week of 05 Oct is completed.
-      // An "open" sheet with no hours is still missed (hours matter, not status).
+      // Today Mon 12 Oct 2026 → 05 Oct completed; the current week
+      // (12 Oct, empty) is also listed. An "open" sheet with no hours is
+      // still missed (hours matter, not status).
       const result = buildMissedEntries(
         [sheet('2026-10-05', [0, 0, 0, 0, 0], 'open')],
         new Date(2026, 9, 12),
       );
-      expect(result).toHaveLength(1);
-      expect(result[0].kind).toBe('missed');
+      expect(result.map((r) => [r.weekStart, r.kind])).toEqual([
+        ['2026-10-05', 'missed'],
+        ['2026-10-12', 'missed'],
+      ]);
       expect(result[0].title).toBe('Missed Timesheet Entry');
     });
 

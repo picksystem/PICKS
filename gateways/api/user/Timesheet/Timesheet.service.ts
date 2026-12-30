@@ -378,8 +378,10 @@ export class TimesheetService extends BaseService<
     }));
   }
 
-  /** Scan every completed week from the timesheet start (Oct 2026) through
-   *  last week and return ONE entry per week that needs attention:
+  /** Scan every week from the timesheet start (Oct 2026) through the week
+   *  containing today — the current week is listed too: empty → missed,
+   *  with hours → draft, sent back → rejected — and return ONE entry per
+   *  week that needs attention:
    *  missed (no timesheet, no lines, or zero hours logged Mon–Fri), draft
    *  (hours logged but the sheet is open/draft, not submitted) or rejected
    *  (the sheet was sent back and must be re-worked). Consecutive flagged

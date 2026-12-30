@@ -352,6 +352,20 @@ export const getBaseStyles = (theme: Theme): Record<string, CSSObject> => ({
   },
 
   /* ── List cards (My Action / My Approvals / Upcoming / Holidays) ── */
+  /* My Action's rows sit in a capped scroll area — a long list scrolls
+     inside the card instead of stretching Row 1 and disturbing the
+     calendar / approvals cards. */
+  actionList: {
+    maxHeight: 420,
+    overflowY: 'auto' as const,
+    scrollbarWidth: 'thin',
+    '&::-webkit-scrollbar': { width: 6 },
+    '&::-webkit-scrollbar-thumb': {
+      backgroundColor: '#cbd5e1',
+      borderRadius: 3,
+    },
+  },
+
   listRow: {
     display: 'flex' as const,
     alignItems: 'center' as const,
