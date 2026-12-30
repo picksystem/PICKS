@@ -14,7 +14,8 @@ export interface BuildMyActionItemsInput {
 
 /**
  * The My Action card's rows, built only from live data:
- * - one row per missed-timesheet range (weeks with no timesheet up to today)
+ * - one row per flagged timesheet WEEK (the API returns one entry per week —
+ *   "03 Oct to 09 Oct", "10 Oct to 16 Oct", … — never a merged multi-week range)
  * - one row per rejected time-off request
  */
 export const buildMyActionItems = ({

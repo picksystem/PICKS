@@ -96,7 +96,8 @@ export interface TimesheetApprovalHistoryItemDto {
  *  draft (hours logged, not submitted). */
 export type MissedEntryKind = 'missed' | 'draft';
 
-/** One missed/draft-entry range returned to the frontend. */
+/** One missed/draft-entry WEEK returned to the frontend (one entry per
+ *  flagged week — consecutive weeks are never merged into a range). */
 export interface MissedEntryResponseDto {
   id: string;
   /** "missed" — no sheet, no lines, or zero hours; "draft" — hours logged
@@ -104,17 +105,17 @@ export interface MissedEntryResponseDto {
   kind: MissedEntryKind;
   /** e.g. "Missed Timesheet Entry" / "Draft Timesheet Entry" */
   title: string;
-  /** e.g. "(03 Oct 2026 to 30 Oct 2026)" — the Saturday–Friday calendar band */
+  /** e.g. "(03 Oct 2026 to 09 Oct 2026)" — the week's Saturday–Friday band */
   subtitle: string;
-  /** The Monday of the first missed week, "YYYY-MM-DD" */
+  /** The Monday of the flagged week, "YYYY-MM-DD" (same as weekEnd) */
   weekStart: string;
-  /** The Monday of the last missed week, "YYYY-MM-DD" */
+  /** Kept for API shape stability — equals weekStart (single-week entry) */
   weekEnd: string;
-  /** How many consecutive weeks the range covers */
+  /** Always 1 — one entry per week */
   weekCount: number;
-  /** Number of consecutive missed working days in this range */
+  /** Always 5 (Mon–Fri working days of the week) */
   dayCount: number;
-  /** Total hours that should have been logged */
+  /** Always 40 (8h × 5 days) */
   expectedHours: number;
 }
 

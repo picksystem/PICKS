@@ -142,8 +142,9 @@ export class TimesheetController {
     }
   };
 
-  /** GET /api/user/timesheet/missed-entries — ranges of past weeks whose
-   *  timesheet was never filed (feeds the dashboard's "My Action" card). */
+  /** GET /api/user/timesheet/missed-entries — one entry per past week whose
+   *  timesheet was never filed or is still a draft (the dashboard's
+   *  "My Action" card lists each week's Sat–Fri band individually). */
   missedEntries = async (req: AuthRequest, res: Response, next: NextFunction) => {
     try {
       const result = await this.service.getMissedEntries(req.user!.id);

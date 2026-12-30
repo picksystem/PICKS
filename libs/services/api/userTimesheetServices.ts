@@ -113,8 +113,9 @@ export const timesheetApi = baseApi.injectEndpoints({
       providesTags: ['Timesheet'],
     }),
 
-    /** GET /api/user/timesheet/missed-entries — ranges of past weeks whose
-     *  timesheet was never filed (the dashboard's "My Action" card). */
+    /** GET /api/user/timesheet/missed-entries — one entry per past week
+     *  whose timesheet was never filed or is still a draft (the
+     *  dashboard's "My Action" card lists each week individually). */
     getMissedTimesheetEntries: builder.query<IMissedTimesheetEntry[], void>({
       query: () => '/api/user/timesheet/missed-entries',
       transformResponse: (response: ITimesheetApiResponse<IMissedTimesheetEntry[]>) =>

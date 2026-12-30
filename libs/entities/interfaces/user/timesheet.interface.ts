@@ -93,25 +93,26 @@ export interface ITimesheetApprovalHistoryItem {
   lines: ITimesheetLine[];
 }
 
-/** One range of consecutive weeks whose timesheet was never filed
- *  (GET /api/user/timesheet/missed-entries) — feeds the "My Action" card. */
+/** One week whose timesheet was never filed or is still a draft
+ *  (GET /api/user/timesheet/missed-entries) — one entry per flagged week,
+ *  never a multi-week range. Feeds the "My Action" card. */
 export interface IMissedTimesheetEntry {
   id: string;
   /** "missed" = no timesheet filed; "draft" = hours logged but not submitted */
   kind: 'missed' | 'draft';
   /** e.g. "Missed Timesheet Entry" */
   title: string;
-  /** e.g. "(03 Oct 2026 to 30 Oct 2026)" — the Saturday–Friday band */
+  /** e.g. "(03 Oct 2026 to 09 Oct 2026)" — the week's Saturday–Friday band */
   subtitle: string;
-  /** Monday of the first missed week, "YYYY-MM-DD" */
+  /** Monday of the flagged week, "YYYY-MM-DD" (same as weekEnd) */
   weekStart: string;
-  /** Monday of the last missed week, "YYYY-MM-DD" */
+  /** Kept for API shape stability — equals weekStart (single-week entry) */
   weekEnd: string;
-  /** How many consecutive weeks the range covers */
+  /** Always 1 — one entry per week */
   weekCount: number;
-  /** Missed working days in the range */
+  /** Always 5 — the week's Mon–Fri working days */
   dayCount: number;
-  /** Hours that should have been logged (8h × dayCount) */
+  /** Always 40 — 8h × 5 days */
   expectedHours: number;
 }
 

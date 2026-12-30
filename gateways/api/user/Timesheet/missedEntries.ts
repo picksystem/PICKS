@@ -93,16 +93,16 @@ const classifyWeek = (sheet: TimesheetWeekSheet | undefined): MissedEntryKind | 
 
 /**
  * Scan every completed week from the timesheet start (Oct 2026) through
- * last week and return ranges of consecutive weeks that need attention:
- * either missed entirely (no sheet, no lines, or zero hours Mon–Fri) or
- * saved as a draft (hours logged but the sheet not submitted). Consecutive
- * flagged weeks are grouped into one entry only while they share the same
- * kind — a kind change or a settled week splits the range. Each entry's
- * subtitle is the Saturday–Friday calendar band the dashboard draws (Sat
- * before the first Monday → Fri of the last week).
+ * last week and return ONE entry per week that needs attention — either
+ * missed entirely (no sheet, no lines, or zero hours Mon–Fri) or saved as
+ * a draft (hours logged but the sheet not submitted). Consecutive flagged
+ * weeks are NOT merged: every week gets its own row so the dashboard lists
+ * "03 Oct to 09 Oct", "10 Oct to 16 Oct", … one band at a time.
  *
- * The current week is never flagged — it is still in progress. Nothing is
- * flagged before the Oct 2026 start either: those weeks predate timesheets.
+ * Each entry's subtitle is that single week's Saturday–Friday calendar band
+ * (Sat before the Monday → Friday of the same week). The current week is
+ * never flagged — it is still in progress. Nothing is flagged before the
+ * Oct 2026 start either: those weeks predate timesheets.
  */
 export const buildMissedEntries = (
   sheets: TimesheetWeekSheet[],
@@ -114,47 +114,23 @@ export const buildMissedEntries = (
   /* One lookup by weekStart — the caller fetches the sheets in one query. */
   const byWeek = new Map(sheets.map((sheet) => [sheet.weekStart, sheet]));
 
-  const weeks: string[] = [];
+  const entries: MissedEntryResponseDto[] = [];
   for (let ws = TIMESHEET_START_WEEK; ws <= lastWeekStart; ws = addDaysIso(ws, 7)) {
-    weeks.push(ws);
+    const kind = classifyWeek(byWeek.get(ws));
+    if (kind === null) continue; // settled week — nothing to action
+    entries.push({
+      id: `missed-${entries.length}`,
+      kind,
+      title: kind === 'draft' ? 'Draft Timesheet Entry' : 'Missed Timesheet Entry',
+      /* The week's own calendar band: Saturday before its Monday through
+         its Friday. */
+      subtitle: `(${fmtDate(addDaysIso(ws, -2))} to ${fmtDate(addDaysIso(ws, 4))})`,
+      weekStart: ws,
+      weekEnd: ws,
+      weekCount: 1,
+      dayCount: 5,
+      expectedHours: 40,
+    });
   }
-
-  /* Group consecutive flagged weeks into ranges; a week that is not
-     flagged, or whose kind differs from the open range, closes it. */
-  const ranges: { from: string; to: string; weekCount: number; kind: MissedEntryKind }[] = [];
-  let rangeStart = -1;
-  let rangeKind: MissedEntryKind | null = null;
-  for (let i = 0; i <= weeks.length; i++) {
-    const kind = i < weeks.length ? classifyWeek(byWeek.get(weeks[i])) : null;
-    if (kind !== null && rangeStart === -1) {
-      rangeStart = i;
-      rangeKind = kind;
-    } else if (kind !== rangeKind) {
-      if (rangeStart !== -1) {
-        /* rangeStart !== -1 implies an open range, so its kind is set. */
-        ranges.push({
-          from: weeks[rangeStart],
-          to: weeks[i - 1],
-          weekCount: i - rangeStart,
-          kind: rangeKind as MissedEntryKind,
-        });
-      }
-      rangeStart = kind !== null ? i : -1;
-      rangeKind = kind;
-    }
-  }
-
-  return ranges.map((r, idx) => ({
-    id: `missed-${idx}`,
-    kind: r.kind,
-    title: r.kind === 'draft' ? 'Draft Timesheet Entry' : 'Missed Timesheet Entry',
-    /* The calendar band for the range: Saturday before the first Monday
-       through the Friday of the last week. */
-    subtitle: `(${fmtDate(addDaysIso(r.from, -2))} to ${fmtDate(addDaysIso(r.to, 4))})`,
-    weekStart: r.from,
-    weekEnd: r.to,
-    weekCount: r.weekCount,
-    dayCount: r.weekCount * 5,
-    expectedHours: r.weekCount * 40,
-  }));
+  return entries;
 };

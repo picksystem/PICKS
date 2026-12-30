@@ -379,12 +379,14 @@ export class TimesheetService extends BaseService<
   }
 
   /** Scan every completed week from the timesheet start (Oct 2026) through
-   *  last week and return ranges of consecutive weeks that need attention:
+   *  last week and return ONE entry per week that needs attention:
    *  missed (no timesheet, no lines, or zero hours logged Mon–Fri) or draft
-   *  (hours logged but the sheet is open/draft, not submitted). The rules
-   *  live in missedEntries.ts so they can be unit tested without a
-   *  repository; the fetched Prisma rows structurally fit TimesheetWeekSheet
-   *  (weekStart + status + the Mon–Fri hours on each line). */
+   *  (hours logged but the sheet is open/draft, not submitted). Consecutive
+   *  flagged weeks stay separate rows — the dashboard lists each week's
+   *  Sat–Fri band individually. The rules live in missedEntries.ts so they
+   *  can be unit tested without a repository; the fetched Prisma rows
+   *  structurally fit TimesheetWeekSheet (weekStart + status + the Mon–Fri
+   *  hours on each line). */
   async getMissedEntries(userId: number): Promise<MissedEntryResponseDto[]> {
     /* One query for every sheet from the timesheet start onward (the helper
        filters to the completed weeks) — avoids a per-week round trip. */
