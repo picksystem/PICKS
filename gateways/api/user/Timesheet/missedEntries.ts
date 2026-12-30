@@ -81,6 +81,15 @@ const fmtDate = (iso: string): string => {
   });
 };
 
+/** "03 Oct 2026  -  09 Oct 2026" — a week's Saturday–Friday band in the
+ *  approval-period style (en-GB dates, two spaces around the dash). The
+ *  week is keyed by its Monday (`weekStart`); the band runs from the
+ *  Saturday before that Monday ("band owns its weekend") through the
+ *  following Friday — the same band the dashboard calendar and the
+ *  missed-entry subtitles print. */
+export const bandPeriodLabel = (weekStart: string): string =>
+  `${fmtDate(addDaysIso(weekStart, -2))}  -  ${fmtDate(addDaysIso(weekStart, 4))}`;
+
 /* Sheet statuses that mean the week is settled — never flagged. */
 const SETTLED_STATUSES = new Set(['submitted', 'pending', 'approved']);
 

@@ -9,6 +9,7 @@ import PeopleIcon from '@mui/icons-material/People';
 
 import { useGetTimesheetApprovalHistoryQuery } from '@serviceops/services';
 import type { ITimesheetApprovalHistoryItem } from '@serviceops/interfaces';
+import { apiWeekDayDate } from '../Timesheet/timesheetWeeks';
 
 /* Shared accent for every approvals table (Configuration-style panel look). */
 export const APPROVALS_ACCENT = '#0369a1';
@@ -23,13 +24,6 @@ const WEEK_DAY_KEYS: { key: string; day: string }[] = [
   { key: 'saturday', day: 'Sat' },
   { key: 'sunday', day: 'Sun' },
 ];
-
-const DAY_DATE = (iso: string, dayOffset: number) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d));
-  date.setUTCDate(date.getUTCDate() + dayOffset);
-  return String(date.getUTCDate());
-};
 
 /** The read-only week sheet behind a timesheet-approval row, built from a
  *  live API item (the manager-review queue). `lines` carry the API's
@@ -60,10 +54,13 @@ export interface TimesheetQueueRow {
  *  The first line's client/project/task head the columns; hours split into
  *  billable (project) and leave (time-off) like the table expects. */
 export const toTimesheetQueueRow = (item: ITimesheetApprovalHistoryItem): TimesheetQueueRow => {
+  /* "Band owns its weekend" rule (shared with the calendar / dashboard):
+     monday…friday sit on the week's own Mon–Fri, while the saturday/sunday
+     columns map back onto the band's Sat/Sun (API Monday − 2 / − 1). */
   const weekDays = WEEK_DAY_KEYS.map(({ key, day }, i) => ({
     key,
     day,
-    date: DAY_DATE(item.weekStart, i),
+    date: String(Number(apiWeekDayDate(item.weekStart, i).slice(8))),
   }));
   const lines = item.lines.map((l) => ({
     id: l.id,
@@ -266,14 +263,14 @@ export const approvalTabs: ApprovalTab[] = [
         project: 'ServiceOps Core',
         task: 'Development',
         submissionDate: '12 Oct 2026',
-        period: '05 Oct 2026 to 10 Oct 2026',
+        period: '03 Oct 2026 to 09 Oct 2026',
         projectHours: 32,
         timeOffHours: 8,
         comment: '—',
         status: 'Submitted',
         timesheetDetail: {
           submittedBy: 'Srinivas Penumalla',
-          period: '05 Oct 2026 to 10 Oct 2026',
+          period: '03 Oct 2026 to 09 Oct 2026',
           submittedOn: '12 Oct 2026',
           status: 'submitted',
           weekDays: [
@@ -282,8 +279,8 @@ export const approvalTabs: ApprovalTab[] = [
             { key: 'wed', day: 'Wed', date: '07' },
             { key: 'thu', day: 'Thu', date: '08' },
             { key: 'fri', day: 'Fri', date: '09' },
-            { key: 'sat', day: 'Sat', date: '10' },
-            { key: 'sun', day: 'Sun', date: '11' },
+            { key: 'sat', day: 'Sat', date: '03' },
+            { key: 'sun', day: 'Sun', date: '04' },
           ],
           externalNote: 'Completed sprint 24 story points for the ServiceOps Core release.',
           internalNote: 'One hour spent on a client call on Friday.',
@@ -315,24 +312,24 @@ export const approvalTabs: ApprovalTab[] = [
         project: 'ServiceOps Core',
         task: 'Development',
         submissionDate: '05 Oct 2026',
-        period: '01 Oct 2026 to 04 Oct 2026',
+        period: '29 Sep 2026 to 05 Oct 2026',
         projectHours: 28,
         timeOffHours: 0,
         comment: 'PTO noted in internal comment',
         status: 'Submitted',
         timesheetDetail: {
           submittedBy: 'Arjun Rao',
-          period: '01 Oct 2026 to 04 Oct 2026',
+          period: '29 Sep 2026 to 05 Oct 2026',
           submittedOn: '05 Oct 2026',
           status: 'submitted',
           weekDays: [
-            { key: 'mon', day: 'Mon', date: '28' },
-            { key: 'tue', day: 'Tue', date: '29' },
-            { key: 'wed', day: 'Wed', date: '30' },
-            { key: 'thu', day: 'Thu', date: '01' },
-            { key: 'fri', day: 'Fri', date: '02' },
-            { key: 'sat', day: 'Sat', date: '03' },
-            { key: 'sun', day: 'Sun', date: '04' },
+            { key: 'mon', day: 'Mon', date: '01' },
+            { key: 'tue', day: 'Tue', date: '02' },
+            { key: 'wed', day: 'Wed', date: '03' },
+            { key: 'thu', day: 'Thu', date: '04' },
+            { key: 'fri', day: 'Fri', date: '05' },
+            { key: 'sat', day: 'Sat', date: '29' },
+            { key: 'sun', day: 'Sun', date: '30' },
           ],
           externalNote: 'Worked on the onboarding module and bug fixes.',
           internalNote: 'Two days of PTO on Wed–Thu.',
@@ -364,14 +361,14 @@ export const approvalTabs: ApprovalTab[] = [
         project: 'Client Portal',
         task: 'Development',
         submissionDate: '03 Oct 2026',
-        period: '28 Sep 2026 to 02 Oct 2026',
+        period: '26 Sep 2026 to 02 Oct 2026',
         projectHours: 35,
         timeOffHours: 0,
         comment: '—',
         status: 'Submitted',
         timesheetDetail: {
           submittedBy: 'Meera Nair',
-          period: '28 Sep 2026 to 02 Oct 2026',
+          period: '26 Sep 2026 to 02 Oct 2026',
           submittedOn: '03 Oct 2026',
           status: 'submitted',
           weekDays: [
@@ -380,8 +377,8 @@ export const approvalTabs: ApprovalTab[] = [
             { key: 'wed', day: 'Wed', date: '30' },
             { key: 'thu', day: 'Thu', date: '01' },
             { key: 'fri', day: 'Fri', date: '02' },
-            { key: 'sat', day: 'Sat', date: '03' },
-            { key: 'sun', day: 'Sun', date: '04' },
+            { key: 'sat', day: 'Sat', date: '26' },
+            { key: 'sun', day: 'Sun', date: '27' },
           ],
           externalNote: 'Client Portal API hardening and performance tuning.',
           internalNote: '',

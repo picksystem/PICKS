@@ -231,6 +231,16 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   /* Multi-select for the approval request table: controlled Set of checked row ids.
      Only the checkbox column toggles this — clicking a row does not select it. */
   const [selectedRequestIds, setSelectedRequestIds] = useState<Set<string>>(new Set());
+  /* Local approve/reject decisions for the Leave Approval Request table —
+     the same queue behaviour as the Timesheet Approval page: a decided row
+     leaves the pending table. No dedicated leave-approval backend yet, so
+     the decision is held locally. */
+  const [leaveDecisions, setLeaveDecisions] = useState<Record<string, 'Approve' | 'Reject'>>({});
+  /* Reject dialog — a required reason is captured before the rejection is
+     applied (same shell as the Cancel Time-Off dialog). */
+  const [rejectTargets, setRejectTargets] = useState<string[] | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectTouched, setRejectTouched] = useState(false);
 
   const { data: leaveBalance = [], refetch: refetchBalance } = useGetLeaveBalanceQuery();
   const { data: leaveRequests = [], refetch: refetchRequests } = useGetLeaveRequestsQuery();
@@ -341,10 +351,17 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   /* Section 1 — the user's full leave history (every status). */
   const historyRows = useMemo(() => leaveRequests.map(toRow), [leaveRequests, toRow]);
 
-  /* Section 2 — requests still awaiting a manager's decision. */
+  /* Section 2 — requests still awaiting a manager's decision. Rows the
+     signed-in user has already decided on locally sink to the approval-history
+     section, so they are excluded here (same queue behaviour as the Timesheet
+     Approval pending table). */
   const requestRows = useMemo(
-    () => leaveRequests.filter((r) => r.status === 'submitted').map(toRow),
-    [leaveRequests, toRow],
+    () =>
+      leaveRequests
+        .filter((r) => r.status === 'submitted')
+        .filter((r) => !leaveDecisions[r.id])
+        .map(toRow),
+    [leaveRequests, toRow, leaveDecisions],
   );
 
   /* Section 3 — decisions already taken (approved / cancelled). */
@@ -475,6 +492,82 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
   const toggleSelectAllRequests = () => {
     setSelectedRequestIds(allRequestsSelected ? new Set() : new Set(requestRows.map((r) => r.id)));
   };
+
+  /* ── Approve / Reject for the Leave Approval Request table — the same
+     queue behaviour as the Timesheet Approval page. A final decision flips
+     the row out of the pending list (kept in `leaveDecisions`); rejections
+     capture a required reason in a dialog first. */
+  const applyLeaveDecision = useCallback(
+    (ids: string[], decision: 'Approve' | 'Reject') => {
+      setLeaveDecisions((prev) => {
+        const next = { ...prev };
+        ids.forEach((id) => {
+          if (id) next[id] = decision;
+        });
+        return next;
+      });
+      setSelectedRequestIds(new Set());
+      notify[decision === 'Approve' ? 'success' : 'info'](
+        ids.length > 1
+          ? `${ids.length} leave requests ${decision.toLowerCase()}`
+          : `Leave request ${decision.toLowerCase()}`,
+      );
+    },
+    [notify],
+  );
+
+  /* Single- or bulk-approve straight away (no reason needed). */
+  const approveRequests = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) {
+        notify.warning('Please select at least one row to approve');
+        return;
+      }
+      applyLeaveDecision(ids, 'Approve');
+    },
+    [applyLeaveDecision, notify],
+  );
+
+  /* Reject always funnels through the reason dialog. */
+  const openRejectDialog = useCallback((ids: string[]) => {
+    setRejectReason('');
+    setRejectTouched(false);
+    setRejectTargets(ids);
+  }, []);
+
+  const closeRejectDialog = useCallback(() => {
+    setRejectTargets(null);
+    setRejectReason('');
+    setRejectTouched(false);
+  }, []);
+
+  const validateRejectRequired = () => {
+    const errs: Record<string, string> = {};
+    if (!rejectReason.trim()) errs.rejectReason = 'required';
+    return errs;
+  };
+
+  const confirmReject = () => {
+    setRejectTouched(true);
+    if (Object.keys(validateRejectRequired()).length > 0 || !rejectTargets) return;
+    const targets = rejectTargets;
+    closeRejectDialog();
+    applyLeaveDecision(targets, 'Reject');
+  };
+
+  /* Toolbar actions: one checked row uses Approve / Reject; several checked
+     rows use Approve All / Reject All; none checked just prompts to select. */
+  const selectedRequestList = [...selectedRequestIds];
+  const isMultiSelect = selectedRequestList.length > 1;
+  const handleApproveToolbar = () => approveRequests(selectedRequestList);
+  const handleRejectToolbar = () => {
+    if (selectedRequestList.length === 0) {
+      notify.warning('Please select at least one row to reject');
+      return;
+    }
+    openRejectDialog(selectedRequestList);
+  };
+  const clearRequestSelection = () => setSelectedRequestIds(new Set());
 
   const requestColumns: Column<PanelRow>[] = [
     {
@@ -789,9 +882,13 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
                 size='small'
                 variant='contained'
                 startIcon={<CheckCircleOutlineIcon />}
-                sx={panelButtonSx}
-                label='Approve'
-                onClick={() => notify.info('Approvals are handled by your manager')}
+                sx={{
+                  textTransform: 'none',
+                  bgcolor: '#008a00',
+                  '&:hover': { bgcolor: '#008a00' },
+                }}
+                label={isMultiSelect ? 'Approve All' : 'Approve'}
+                onClick={handleApproveToolbar}
               />
               <Button
                 size='small'
@@ -802,9 +899,24 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
                   bgcolor: '#d32f2f',
                   '&:hover': { bgcolor: '#d32f2f' },
                 }}
-                label='Reject'
-                onClick={() => notify.info('Rejections are handled by your manager')}
+                label={isMultiSelect ? 'Reject All' : 'Reject'}
+                onClick={handleRejectToolbar}
               />
+              {selectedRequestIds.size > 0 && (
+                <Button
+                  size='small'
+                  variant='outlined'
+                  startIcon={<ClearIcon />}
+                  label='Clear'
+                  onClick={clearRequestSelection}
+                  sx={{
+                    textTransform: 'none',
+                    borderColor: '#2d5ebb',
+                    color: '#2d5ebb',
+                    '&:hover': { borderColor: '#2d5ebb', bgcolor: alpha('#2d5ebb', 0.08) },
+                  }}
+                />
+              )}
             </Stack>
           }
         />
@@ -876,6 +988,56 @@ const LeaveDashboard = ({ hideHeader = false }: { hideHeader?: boolean }) => {
               }}
             >
               {reqError(cancelTouched, validateCancelRequired().cancelReason) || 'Please provide a reason for cancelling this time-off request'}
+            </Typography>
+          </Box>
+        </Box>
+      </ConfigFormDialog>
+
+      {/* "Reject" dialog — a required rejection reason is captured before the
+          rejection is applied (same shell as the Timesheet Approval reject
+          dialog). Opened by the Leave Approval Request table's Reject /
+          Reject All buttons. */}
+      <ConfigFormDialog
+        open={Boolean(rejectTargets)}
+        onClose={closeRejectDialog}
+        onSubmit={confirmReject}
+        isEdit={false}
+        icon={<CancelIcon sx={{ color: '#fff', fontSize: '1.1rem' }} />}
+        accent='#dc2626'
+        title='Time-Off'
+        newTitle={rejectTargets && rejectTargets.length > 1 ? 'Reject Leave Requests' : 'Reject Leave Request'}
+        subtitle={
+          rejectTargets && rejectTargets.length > 1
+            ? `Provide a reason for rejecting these ${rejectTargets.length} leave requests`
+            : 'Provide a reason for rejecting this leave request'
+        }
+        submitLabel='Submit'
+        submitColor='#dc2626'
+        maxWidth='sm'
+      >
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          <Box onBlur={() => setRejectTouched(true)} sx={{ borderRadius: 1 }}>
+            <RichTextEditor
+              value={{ segments: parseRichText(rejectReason).segments }}
+              onChange={(value) => setRejectReason(serializeRichText(value.segments))}
+              showFooterActions={false}
+              title='Rejection Reason'
+              required
+              error={Boolean(reqError(rejectTouched, validateRejectRequired().rejectReason))}
+            />
+            <Typography
+              variant='caption'
+              sx={{
+                color: reqError(rejectTouched, validateRejectRequired().rejectReason)
+                  ? '#d32f2f'
+                  : 'text.secondary',
+                fontSize: '0.7rem',
+                mt: 0.5,
+                display: 'block',
+              }}
+            >
+              {reqError(rejectTouched, validateRejectRequired().rejectReason) ||
+                'Please provide a reason for rejecting this leave request'}
             </Typography>
           </Box>
         </Box>

@@ -1,6 +1,7 @@
 import {
   TIMESHEET_START_WEEK,
   addDaysIso,
+  bandPeriodLabel,
   buildMissedEntries,
   weekStartOf,
   workingHoursOf,
@@ -47,6 +48,40 @@ describe('missedEntries helpers', () => {
       expect(addDaysIso('2026-10-05', -2)).toBe('2026-10-03');
       expect(addDaysIso('2026-12-28', 7)).toBe('2027-01-04');
       expect(addDaysIso('2026-03-01', -1)).toBe('2026-02-28');
+    });
+  });
+
+  describe('bandPeriodLabel', () => {
+    it('prints the week as a Saturday-to-Friday band (bandStart = Monday - 2, bandEnd = Monday + 4)', () => {
+      // Week keyed by Monday 05 Oct 2026 → the owning band is Sat 03 to Fri 09 Oct.
+      expect(bandPeriodLabel('2026-10-05')).toBe('03 Oct 2026  -  09 Oct 2026');
+      // Week keyed by Monday 07 Dec 2026 → band Sat 05 to Fri 11 Dec (never Mon–Sun 07–13 Dec).
+      expect(bandPeriodLabel('2026-12-07')).toBe('05 Dec 2026  -  11 Dec 2026');
+      // Week keyed by Monday 09 Nov 2026 → band Sat 07 to Fri 13 Nov.
+      expect(bandPeriodLabel('2026-11-09')).toBe('07 Nov 2026  -  13 Nov 2026');
+    });
+
+    it('crosses the month boundary for bands whose Saturday/Sunday fall in the previous month', () => {
+      // Monday 07 Sep 2026 → band Sat 05 to Fri 11 Sep (within the month).
+      expect(bandPeriodLabel('2026-09-07')).toBe('05 Sept 2026  -  11 Sept 2026');
+      // Monday 28 Dec 2026 → band Sat 26 Dec to Fri 01 Jan (crosses the year).
+      expect(bandPeriodLabel('2026-12-28')).toBe('26 Dec 2026  -  01 Jan 2027');
+      // Monday 02 Nov 2026 → band Sat 31 Oct to Fri 06 Nov.
+      expect(bandPeriodLabel('2026-11-02')).toBe('31 Oct 2026  -  06 Nov 2026');
+      // Monday 05 Jan 2027 → band Sat 03 to Fri 09 Jan.
+      expect(bandPeriodLabel('2027-01-05')).toBe('03 Jan 2027  -  09 Jan 2027');
+      // Monday 04 Jan 2027 → band Sat 02 to Fri 08 Jan.
+      expect(bandPeriodLabel('2027-01-04')).toBe('02 Jan 2027  -  08 Jan 2027');
+      // Monday 05 Jan 2026 → band Sat 03 to Fri 09 Jan (year start).
+      expect(bandPeriodLabel('2026-01-05')).toBe('03 Jan 2026  -  09 Jan 2026');
+    });
+
+    it('matches the approval-period style: en-GB "DD Mon YYYY" dates with two spaces around the dash', () => {
+      // Same dates as the missed-entry subtitle "(03 Oct 2026 to 09 Oct 2026)",
+      // but in the periodLabel formatting used by the approval tables.
+      expect(bandPeriodLabel('2026-10-05')).toBe('03 Oct 2026  -  09 Oct 2026');
+      expect(bandPeriodLabel('2026-10-05')).not.toContain('05 Oct 2026'); // not Monday-to-Sunday
+      expect(bandPeriodLabel('2026-10-05')).not.toContain('11 Oct');
     });
   });
 

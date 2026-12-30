@@ -58,6 +58,9 @@ export interface ITimesheet {
   status: ITimesheetStatus;
   externalNote: string | null;
   internalNote: string | null;
+  /** Present when the sheet is rejected - who decided and the reason the owner sees. */
+  rejectedBy: string | null;
+  rejectionReason: string | null;
   totals: ITimesheetTotals;
   lines: ITimesheetLine[];
 }
@@ -71,7 +74,8 @@ export interface ITimesheetApprovalHistoryItem {
   id: string;
   /** Monday of the week, "YYYY-MM-DD" */
   weekStart: string;
-  /** "09 Nov 2026  -  15 Nov 2026" */
+  /** The week's Saturday–Friday display band, e.g. "07 Nov 2026  -  13 Nov 2026"
+   *  for the week keyed by Monday 09 Nov 2026 (bandStart = Monday − 2, bandEnd = Monday + 4). */
   period: string;
   status: ITimesheetStatus;
   submittedOn: string;

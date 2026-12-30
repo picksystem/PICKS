@@ -2948,6 +2948,33 @@ const Timesheet = () => {
             </Box>
           )}
 
+          {/* ── Rejection reason bar — shown when an approver rejected this
+                 week, with the manager's reason when one was given ── */}
+          {sheet?.status === 'rejected' && (
+            <Box
+              sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 2,
+                py: 1,
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '8px',
+                color: '#b91c1c',
+                fontSize: '0.875rem',
+                fontWeight: 500,
+                mb: 1.5,
+              }}
+            >
+              <Typography variant='body2' sx={{ color: '#b91c1c', fontWeight: 500 }}>
+                {sheet.rejectionReason
+                  ? `Rejected by ${sheet.rejectedBy ?? 'the approver'}: "${sheet.rejectionReason}" — Address the requested changes and resubmit the sheet.`
+                  : 'This timesheet was rejected. Address the requested changes and resubmit the sheet.'}
+              </Typography>
+            </Box>
+          )}
+
           {/* ── Missing required-fields warning bar (after a Save/Submit
                  attempt latches the errors, names the fields that are still
                  empty somewhere on the sheet) ─────────────────────── */}

@@ -62,6 +62,10 @@ export interface TimesheetResponseDto {
   status: TimesheetLineStatus;
   externalNote: string | null;
   internalNote: string | null;
+  /** Present when the sheet is rejected — who decided and the reason the
+   *  owner sees on the sheet so they can re-work and resubmit it. */
+  rejectedBy: string | null;
+  rejectionReason: string | null;
   totals: TimesheetTotalsResponseDto;
   lines: TimesheetLineResponseDto[];
 }
@@ -70,6 +74,8 @@ export interface TimesheetApprovalHistoryItemDto {
   id: string;
   /** Monday of the week, "YYYY-MM-DD" */
   weekStart: string;
+  /** The week's Saturday-to-Friday display band, e.g. "03 Oct 2026  -  09 Oct 2026"
+   *  for weekStart "2026-10-05" (bandStart = Monday − 2, bandEnd = Monday + 4). */
   period: string;
   status: TimesheetLineStatus;
   submittedOn: string;

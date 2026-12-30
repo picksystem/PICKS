@@ -38,6 +38,7 @@ import {
   useGetLeaveBalanceQuery,
   useGetLeaveRequestsQuery,
   useGetMissedTimesheetEntriesQuery,
+  useGetTimesheetApprovalHistoryQuery,
   useLazyGetTimesheetQuery,
 } from '@serviceops/services';
 import type { ITimesheetDayKey, ITimesheetLine } from '@serviceops/interfaces';
@@ -287,6 +288,26 @@ const TimesheetDashboard = () => {
         onOpenLeave: openLeavePage,
       }),
     [missedEntries, leaveRequests, openMissedWeek, openLeavePage],
+  );
+
+  /* My Approvals badges: the Timesheet row tracks the LIVE pending queue
+     (submitted/pending sheets awaiting a decision — the same rows the
+     approvals table renders). The other types have no backend yet, so they
+     stay at their true zero. The static demo count is used only as a
+     fallback before the live data resolves. */
+  const { data: approvalHistory = [] } = useGetTimesheetApprovalHistoryQuery(undefined, {
+    refetchOnFocus: true,
+    refetchOnReconnect: true,
+  });
+  const pendingTimesheetCount = approvalHistory.filter(
+    (item) => item.status === 'submitted' || item.status === 'pending',
+  ).length;
+  const approvalRows = useMemo(
+    () =>
+      approvalItems.map((item) =>
+        item.approvalType === 'timesheet' ? { ...item, count: pendingTimesheetCount } : item,
+      ),
+    [pendingTimesheetCount],
   );
 
   /* The set of "YYYY-MM-DD" dates that already carry a submitted or approved
@@ -762,7 +783,9 @@ const TimesheetDashboard = () => {
         {/* ── My Approvals card ── */}
         <MuiBox className={classes.card}>
           <Typography className={classes.cardTitle}>My Approvals</Typography>
-          {approvalItems.map((item) => (
+          {/* The Timesheet badge carries the live pending-queue count; the
+              other rows are still their static (no-backend) values. */}
+          {approvalRows.map((item) => (
             <MuiBox
               key={item.id}
               className={classes.approvalRow}

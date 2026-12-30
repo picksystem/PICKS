@@ -2,7 +2,12 @@ import { BaseService } from '@serviceops/core/service';
 import { NotFoundException, BadRequestException } from '@serviceops/middleware';
 import { Timesheet, TimesheetLine } from '@prisma/client';
 import { TimesheetRepository } from './Timesheet.repository';
-import { TIMESHEET_START_WEEK, buildMissedEntries, weekStartOf } from './missedEntries';
+import {
+  TIMESHEET_START_WEEK,
+  bandPeriodLabel,
+  buildMissedEntries,
+  weekStartOf,
+} from './missedEntries';
 import {
   CreateTimesheetLineDto,
   GetTimesheetParamsDto,
@@ -31,19 +36,6 @@ const LEAVE_TASKS = new Set(['Vacation']);
 
 /** "YYYY-MM-DD" Monday (user's local date, UTC-normalised day parts) */
 export const currentWeekStart = (): string => weekStartOf(new Date());
-
-const periodLabel = (weekStart: string, weekEnd: string): string => {
-  const fmt = (iso: string) => {
-    const [y, m, d] = iso.split('-').map(Number);
-    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
-  };
-  return `${fmt(weekStart)}  -  ${fmt(weekEnd)}`;
-};
 
 /** Lines that log time as a holiday or a leave (KPI cards, task-name based —
  *   mirrors the frontend HOLIDAYS_HOURS / LEAVES_HOURS semantics). */
@@ -143,6 +135,8 @@ export class TimesheetService extends BaseService<
         status: 'open',
         externalNote: null,
         internalNote: null,
+        rejectedBy: null,
+        rejectionReason: null,
         totals: computeTotals([]),
         lines: [],
       };
@@ -155,6 +149,12 @@ export class TimesheetService extends BaseService<
     const sheet = await this.tsRepo.getOrCreateForWeek(userId, data.weekStart);
     const totals = computeTotals(data.lines.map((l) => l as unknown as TimesheetLine));
     const createdLines = await this.tsRepo.replaceLines(sheet.id, data.lines);
+    /* A reworked sheet drops the stale rejection stamp unless it is saved
+       back as rejected (the manager's reject() sets the fresh values). */
+    const clearRejection =
+      sheet.status === 'rejected' && data.status !== 'rejected'
+        ? { rejectedAt: null, rejectedBy: null, rejectionReason: null }
+        : {};
     const updated = await this.tsRepo.updateSheet(sheet.id, {
       status: data.status,
       externalNote: data.externalNote ?? null,
@@ -164,6 +164,7 @@ export class TimesheetService extends BaseService<
       nonBillableHours: totals.grand.nonBillable,
       submittedAt: data.status === 'submitted' ? new Date() : sheet.submittedAt,
       submittedBy: data.status === 'submitted' ? String(userId) : sheet.submittedBy,
+      ...clearRejection,
     });
     return this.toResponse({ ...updated, lines: createdLines });
   }
@@ -207,10 +208,15 @@ export class TimesheetService extends BaseService<
       throw new BadRequestException('An approved timesheet cannot be withdrawn');
     }
     const note = comment ? `Withdrawn: ${comment}` : 'Withdrawn';
+    /* Withdraw moves the sheet back to open — a rejected sheet loses its
+       stale rejection stamp with it. */
+    const clearRejection =
+      sheet.status === 'rejected' ? { rejectedAt: null, rejectedBy: null, rejectionReason: null } : {};
     const updated = await this.tsRepo.updateSheet(sheet.id, {
       status: 'open',
       externalNote: sheet.externalNote ?? undefined,
       internalNote: note,
+      ...clearRejection,
     });
     return this.toResponse({ ...updated, lines: sheet.lines as unknown as TimesheetLine[] });
   }
@@ -350,7 +356,11 @@ export class TimesheetService extends BaseService<
     return sheets.map((sheet) => ({
       id: sheet.id,
       weekStart: sheet.weekStart,
-      period: periodLabel(sheet.weekStart, this.weekEndOf(sheet.weekStart)),
+      /* Display band = the week's Saturday-to-Friday range (bandStart =
+         Monday − 2, bandEnd = Monday + 4) — the same band the dashboard
+         calendar and submit page label, so the Period column reads
+         "03 Oct 2026  -  09 Oct 2026" instead of Monday-to-Sunday. */
+      period: bandPeriodLabel(sheet.weekStart),
       status: sheet.status as TimesheetLineStatus,
       submittedOn: sheet.submittedAt
         ? `${new Date(sheet.submittedAt).toLocaleDateString('en-GB', {
@@ -397,16 +407,6 @@ export class TimesheetService extends BaseService<
     return buildMissedEntries(sheets);
   }
 
-  private weekEndOf(weekStart: string): string {
-    const [y, m, d] = weekStart.split('-').map(Number);
-    const end = new Date(Date.UTC(y, m - 1, d));
-    end.setUTCDate(end.getUTCDate() + 6);
-    const ey = end.getUTCFullYear();
-    const em = String(end.getUTCMonth() + 1).padStart(2, '0');
-    const ed = String(end.getUTCDate()).padStart(2, '0');
-    return `${ey}-${em}-${ed}`;
-  }
-
   private toResponse(sheet: Timesheet & { lines?: TimesheetLine[] }): TimesheetResponseDto {
     const lines = (sheet.lines ?? []) as TimesheetLine[];
     return {
@@ -415,6 +415,8 @@ export class TimesheetService extends BaseService<
       status: sheet.status as TimesheetLineStatus,
       externalNote: sheet.externalNote,
       internalNote: sheet.internalNote,
+      rejectedBy: sheet.rejectedBy,
+      rejectionReason: sheet.rejectionReason,
       totals: computeTotals(lines),
       lines: lines.map(toLineDto),
     };
