@@ -229,15 +229,15 @@ export const approvalTabs: ApprovalTab[] = [
        column and a trailing Check (eye) column, all built by the page. */
     columns: [
       { id: 'empId', label: 'Emp Id', minWidth: 80 },
-      { id: 'employee', label: 'Employee', minWidth: 150 },
-      { id: 'client', label: 'Client', minWidth: 100 },
+      { id: 'employee', label: 'Employee', minWidth: 100 },
+      { id: 'client', label: 'Client', minWidth: 70 },
       { id: 'project', label: 'Project', minWidth: 130 },
       { id: 'task', label: 'Task', minWidth: 90 },
-      { id: 'submissionDate', label: 'Submission Date', minWidth: 110 },
-      { id: 'period', label: 'Period', minWidth: 140, align: 'center' },
-      { id: 'projectHours', label: 'Project Hours', minWidth: 70, align: 'center' },
-      { id: 'timeOffHours', label: 'Time-Off Hours', minWidth: 80, align: 'center' },
-      { id: 'comment', label: 'Comment', minWidth: 110 },
+      { id: 'submissionDate', label: 'Submission Date', minWidth: 140 },
+      { id: 'period', label: 'Period', minWidth: 160 },
+      { id: 'projectHours', label: 'Project Hours', minWidth: 120 },
+      { id: 'timeOffHours', label: 'Time-Off Hours', minWidth: 100 },
+      { id: 'comment', label: 'Comment', minWidth: 90 },
       statusColumn,
     ],
     searchFields: [
